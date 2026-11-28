@@ -25,13 +25,14 @@
             <p class="dash-text text-sm mb-4">
                 @if($coordinatorActsAsReviewer)
                     @if((int) auth()->id() === (int) $event->user_id)
-                        Você marcou que vai avaliar os trabalhos. A distribuição abaixo vincula só você, e o parecer que enviar já registra a decisão.
+                        Você marcou que vai avaliar os trabalhos. A vinculação abaixo inclui todos os trabalhos que ainda podem ser avaliados, e o parecer que enviar já registra a decisão.
                     @else
-                        O coordenador deste evento marcou que vai avaliar os trabalhos. A distribuição abaixo vincula só ele.
+                        O coordenador deste evento marcou que vai avaliar os trabalhos. A vinculação abaixo inclui todos os trabalhos que ainda podem ser avaliados.
                     @endif
                 @else
-                    Depois do prazo de submissão e dentro do prazo de avaliação, selecione os trabalhos (por tipo), escolha os avaliadores e distribua.
-                    Cada trabalho marcado deve ficar com no mínimo <span class="font-semibold">{{ $minReviewers }}</span> e no máximo
+                    Depois do prazo de submissão e dentro do prazo de avaliação, escolha os avaliadores e distribua.
+                    A distribuição vale para todos os trabalhos que ainda podem ser avaliados.
+                    Cada trabalho fica com no mínimo <span class="font-semibold">{{ $minReviewers }}</span> e no máximo
                     <span class="font-semibold">{{ $maxReviewers }}</span> avaliadores.
                 @endif
                 @if($event->review_deadline_at)
@@ -75,7 +76,7 @@
                                onchange="this.form.submit()">
                         <span class="text-sm text-slate-700">
                             <span class="font-medium text-slate-900">Eu mesmo vou avaliar os trabalhos</span>
-                            <span class="block text-slate-500 mt-1">Marque se não houver avaliadores ou se você quiser fazer a avaliação. A marcação não vincula nenhum trabalho: a distribuição abaixo é que faz isso.</span>
+                            <span class="block text-slate-500 mt-1">Marque se não houver avaliadores ou se você quiser fazer a avaliação. A marcação ainda não vincula os trabalhos: o botão abaixo vincula você a todos os que ainda podem ser avaliados.</span>
                         </span>
                     </label>
                 </form>
@@ -94,55 +95,23 @@
                 <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-coordinator-form">
                     @csrf
                     <fieldset class="space-y-4 min-w-0 border-0 p-0 m-0" @disabled(!$distributionAllowed)>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-2">
-                                Trabalhos que você vai avaliar
-                            </label>
-                            @if($worksGroupedByType->isEmpty())
-                                <p class="text-sm text-slate-500 m-0">Não há trabalhos elegíveis para avaliação neste momento.</p>
-                            @else
-                                <div class="space-y-4 max-h-96 overflow-y-auto pr-1">
-                                    @foreach($worksGroupedByType as $typeKey => $typeWorks)
-                                        <div class="dash-panel rounded-xl p-3 work-type-group">
-                                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                                <span class="text-sm font-semibold text-slate-900">{{ $workTypeLabels[$typeKey] ?? $typeKey }}</span>
-                                                <span class="flex flex-wrap gap-1">
-                                                    <button type="button" class="select-all-in-type dash-badge-positive text-xs font-semibold px-2 py-1 rounded-lg transition-colors">
-                                                        Marcar todos deste tipo
-                                                    </button>
-                                                    <button type="button" class="deselect-all-in-type dash-badge text-xs font-semibold px-2 py-1 rounded-lg transition-colors">
-                                                        Desmarcar todos deste tipo
-                                                    </button>
-                                                </span>
-                                            </div>
-                                            <div class="space-y-2">
-                                                @foreach($typeWorks as $w)
-                                                    <label class="flex items-start gap-3 p-2 rounded-lg hover:bg-white cursor-pointer border border-transparent hover:border-slate-200 work-select-row">
-                                                        <input
-                                                            type="checkbox"
-                                                            name="work_ids[]"
-                                                            value="{{ $w->id }}"
-                                                            @checked(in_array($w->id, $oldWorkIds, true))
-                                                            class="dash-check coordinator-work-checkbox mt-0.5 w-4 h-4 rounded"
-                                                        >
-                                                        <span class="text-sm text-slate-700 min-w-0">
-                                                            <span class="font-medium break-words">{{ $w->listTitleCompact(true) }}</span>
-                                                            <span class="text-slate-500">, {{ $w->submitter->name ?? 'não informado' }}</span>
-                                                        </span>
-                                                    </label>
-                                                @endforeach
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                            @error('work_ids')
-                                <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
-                            @enderror
-                        </div>
+                        @if($eligibleWorksCount === 0)
+                            <p class="text-sm text-slate-500 m-0">Não há trabalhos elegíveis para avaliação neste momento.</p>
+                        @else
+                            <p class="text-sm text-slate-600 m-0">
+                                A vinculação inclui
+                                <span class="font-semibold">{{ $eligibleWorksCount }}</span>
+                                {{ $eligibleWorksCount === 1 ? 'trabalho que ainda pode ser avaliado' : 'trabalhos que ainda podem ser avaliados' }}.
+                                @if((int) auth()->id() === (int) $event->user_id)
+                                    Trabalhos enviados por você ficam de fora.
+                                @else
+                                    Trabalhos enviados pelo coordenador ficam de fora.
+                                @endif
+                            </p>
+                        @endif
                         <button id="distribute-coordinator-button" type="submit"
                                 class="dash-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                                @disabled(!$distributionAllowed || $worksGroupedByType->isEmpty())>
+                                @disabled(!$distributionAllowed || $eligibleWorksCount === 0)>
                             <ion-icon name="person-outline"></ion-icon>
                             {{ (int) auth()->id() === (int) $event->user_id ? 'Vincular minha avaliação' : 'Vincular a avaliação do coordenador' }}
                         </button>
@@ -151,40 +120,6 @@
                 @if($coordinatorReviewLocked)
                     <p class="text-sm text-slate-500 mt-4 m-0">A opção permanece marcada porque você já enviou um parecer neste evento.</p>
                 @endif
-                <script>
-                    (function () {
-                        const form = document.getElementById('distribute-coordinator-form');
-                        const button = document.getElementById('distribute-coordinator-button');
-                        if (!form || !button || button.disabled) {
-                            return;
-                        }
-                        const boxes = () => form.querySelectorAll('.coordinator-work-checkbox');
-                        const refresh = () => {
-                            const any = [...boxes()].some((box) => box.checked);
-                            button.disabled = !any;
-                            button.classList.toggle('opacity-60', !any);
-                            button.classList.toggle('cursor-not-allowed', !any);
-                        };
-                        form.querySelectorAll('.select-all-in-type').forEach((btn) => {
-                            btn.addEventListener('click', () => {
-                                btn.closest('.work-type-group')?.querySelectorAll('.coordinator-work-checkbox').forEach((box) => {
-                                    box.checked = true;
-                                });
-                                refresh();
-                            });
-                        });
-                        form.querySelectorAll('.deselect-all-in-type').forEach((btn) => {
-                            btn.addEventListener('click', () => {
-                                btn.closest('.work-type-group')?.querySelectorAll('.coordinator-work-checkbox').forEach((box) => {
-                                    box.checked = false;
-                                });
-                                refresh();
-                            });
-                        });
-                        boxes().forEach((box) => box.addEventListener('change', refresh));
-                        refresh();
-                    })();
-                </script>
             @elseif($availableReviewers->isEmpty())
                 <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
                     <p class="m-0">Não há avaliadores cadastrados no sistema para fazer a distribuição.</p>
@@ -196,60 +131,19 @@
                 @php
                     $oldReviewerIds = collect(old('reviewer_ids', []))->map(fn($id) => (int) $id)->all();
                 @endphp
-                <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-reviewers-form" data-distribution-allowed="{{ $distributionAllowed ? '1' : '0' }}">
+                <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-reviewers-form" data-distribution-allowed="{{ $distributionAllowed ? '1' : '0' }}" data-eligible-works="{{ $eligibleWorksCount }}">
                     @csrf
 
                     <fieldset class="space-y-4 min-w-0 border-0 p-0 m-0" @disabled(!$distributionAllowed)>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-2">
-                            Trabalhos que receberão avaliadores (marque por tipo)
-                        </label>
-                        @if($worksGroupedByType->isEmpty())
-                            <p class="text-sm text-slate-500 m-0">Não há trabalhos elegíveis para distribuição neste momento.</p>
-                        @else
-                            <div class="space-y-4 max-h-96 overflow-y-auto pr-1">
-                                @foreach($worksGroupedByType as $typeKey => $typeWorks)
-                                    <div class="dash-panel rounded-xl p-3 work-type-group">
-                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                            <span class="text-sm font-semibold text-slate-900">{{ $workTypeLabels[$typeKey] ?? $typeKey }}</span>
-                                            <span class="flex flex-wrap gap-1">
-                                                <button type="button" class="select-all-in-type dash-badge-positive text-xs font-semibold px-2 py-1 rounded-lg transition-colors">
-                                                    Marcar todos deste tipo
-                                                </button>
-                                                <button type="button" class="deselect-all-in-type dash-badge text-xs font-semibold px-2 py-1 rounded-lg transition-colors">
-                                                    Desmarcar todos deste tipo
-                                                </button>
-                                            </span>
-                                        </div>
-                                        <div class="space-y-2">
-                                            @foreach($typeWorks as $w)
-                                                <label class="flex items-start gap-3 p-2 rounded-lg hover:bg-white cursor-pointer border border-transparent hover:border-slate-200 work-select-row">
-                                                    <input
-                                                        type="checkbox"
-                                                        name="work_ids[]"
-                                                        value="{{ $w->id }}"
-                                                        @checked(in_array($w->id, $oldWorkIds, true))
-                                                        class="dash-check work-id-checkbox mt-0.5 w-4 h-4 rounded"
-                                                    >
-                                                    <span class="text-sm text-slate-700 min-w-0">
-                                                        <span class="font-medium break-words">{{ $w->listTitleCompact(true) }}</span>
-                                                        <span class="text-slate-500">, {{ $w->submitter->name ?? 'não informado' }}</span>
-                                                        <span class="text-xs text-slate-500 block">Avaliadores atuais: {{ $w->reviewer_assignments_count }}</span>
-                                                    </span>
-                                                </label>
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @endif
-                        @error('work_ids')
-                            <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
-                        @enderror
-                        @error('work_ids.*')
-                            <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
-                        @enderror
-                    </div>
+                    @if($eligibleWorksCount === 0)
+                        <p class="text-sm text-slate-500 m-0">Não há trabalhos elegíveis para distribuição neste momento.</p>
+                    @else
+                        <p class="text-sm text-slate-600 m-0">
+                            Os avaliadores escolhidos serão vinculados a
+                            <span class="font-semibold">{{ $eligibleWorksCount }}</span>
+                            {{ $eligibleWorksCount === 1 ? 'trabalho que ainda pode ser avaliado' : 'trabalhos que ainda podem ser avaliados' }}.
+                        </p>
+                    @endif
 
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-2">
@@ -337,44 +231,14 @@
                         const submitButton = document.getElementById('distribute-reviewers-button');
                         const hint = document.getElementById('reviewer-selection-hint');
                         const distributionAllowed = form?.dataset?.distributionAllowed === '1';
+                        const eligibleWorksCount = Number(form?.dataset?.eligibleWorks || 0);
 
                         if (!dropdownSummary || !reviewersContainer || !quantityInput || !submitButton || !hint) {
                             return;
                         }
 
-                        const selectedWorksCount = () => document.querySelectorAll('.work-id-checkbox:checked').length;
                         const selectedReviewersCount = () => reviewersContainer.querySelectorAll('input[name="reviewer_ids[]"]:checked').length;
                         const selectedReviewers = () => reviewersContainer.querySelectorAll('input[name="reviewer_ids[]"]:checked');
-
-                        document.querySelectorAll('.select-all-in-type').forEach((btn) => {
-                            btn.addEventListener('click', () => {
-                                const group = btn.closest('.work-type-group');
-                                if (!group || !distributionAllowed) {
-                                    return;
-                                }
-                                group.querySelectorAll('.work-id-checkbox').forEach((cb) => {
-                                    cb.checked = true;
-                                });
-                                updateDistributionState();
-                            });
-                        });
-
-                        document.querySelectorAll('.deselect-all-in-type').forEach((btn) => {
-                            btn.addEventListener('click', () => {
-                                const group = btn.closest('.work-type-group');
-                                if (!group || !distributionAllowed) {
-                                    return;
-                                }
-                                group.querySelectorAll('.work-id-checkbox').forEach((cb) => {
-                                    cb.checked = false;
-                                });
-                                updateDistributionState();
-                            });
-                        });
-
-                        document.querySelectorAll('.work-id-checkbox').forEach((cb) => {
-                            cb.addEventListener('change', updateDistributionState);
-                        });
 
                         const updateSummaryLabel = () => {
                             const selectedCount = selectedReviewersCount();
@@ -394,12 +258,11 @@
                                 return;
                             }
 
-                            const worksCount = selectedWorksCount();
                             const selectedCount = selectedReviewersCount();
                             const requiredCount = Number(quantityInput.value || 0);
 
                             const reviewersOk = requiredCount > 0 && selectedCount === requiredCount;
-                            const worksOk = worksCount > 0;
+                            const worksOk = eligibleWorksCount > 0;
                             const isValid = reviewersOk && worksOk;
 
                             submitButton.disabled = !isValid;
@@ -414,14 +277,15 @@
                             }
 
                             if (!worksOk) {
-                                hint.textContent = 'Marque pelo menos um trabalho para receber avaliadores.';
+                                hint.textContent = 'Não há trabalhos elegíveis para distribuição neste momento.';
                                 hint.className = 'text-xs text-amber-800 mt-1';
                                 updateSummaryLabel();
                                 return;
                             }
 
                             if (isValid) {
-                                hint.textContent = `${worksCount} trabalho(s) selecionado(s). ${selectedCount} avaliador(es) por trabalho.`;
+                                const worksLabel = eligibleWorksCount === 1 ? 'trabalho elegível' : 'trabalhos elegíveis';
+                                hint.textContent = `${eligibleWorksCount} ${worksLabel}. ${selectedCount} avaliador(es) por trabalho.`;
                                 hint.className = 'text-xs text-emerald-700 mt-1';
                                 updateSummaryLabel();
                                 return;

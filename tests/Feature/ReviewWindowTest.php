@@ -150,7 +150,6 @@ class ReviewWindowTest extends TestCase
 
         $this->actingAs($coordinator)
             ->post(route('events.works.reviewers.distribute', $event), [
-                'work_ids' => [$work->id],
                 'reviewer_ids' => [$reviewer->id],
                 'reviewers_per_work' => 1,
             ])
@@ -177,7 +176,6 @@ class ReviewWindowTest extends TestCase
 
         $this->actingAs($coordinator)
             ->post(route('events.works.reviewers.distribute', $event), [
-                'work_ids' => [$work->id],
                 'reviewer_ids' => [$reviewer->id],
                 'reviewers_per_work' => 1,
             ])
@@ -189,6 +187,73 @@ class ReviewWindowTest extends TestCase
             'reviewer_user_id' => $reviewer->id,
         ]);
         Notification::assertSentTo($reviewer, ReviewerAssigned::class);
+    }
+
+    public function test_distribution_covers_every_eligible_work_and_skips_decided_ones(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $reviewer = User::factory()->create(['role' => User::ROLE_REVIEWER]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+            'submission_deadline_at' => now()->subDay(),
+            'review_deadline_at' => now()->addDays(4),
+            'reviewers_min_per_work' => 1,
+            'reviewers_max_per_work' => 1,
+        ]);
+        $first = $this->makeWork($event, $author);
+        $second = $this->makeWork($event, $author);
+        $decided = $this->makeWork($event, $author, ['status' => Work::STATUS_REJECTED]);
+
+        $this->actingAs($coordinator)
+            ->post(route('events.works.reviewers.distribute', $event), [
+                'reviewer_ids' => [$reviewer->id],
+                'reviewers_per_work' => 1,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('work_reviewers', [
+            'work_id' => $first->id,
+            'reviewer_user_id' => $reviewer->id,
+        ]);
+        $this->assertDatabaseHas('work_reviewers', [
+            'work_id' => $second->id,
+            'reviewer_user_id' => $reviewer->id,
+        ]);
+        $this->assertDatabaseMissing('work_reviewers', [
+            'work_id' => $decided->id,
+        ]);
+    }
+
+    public function test_coordinator_distribution_skips_the_coordinators_own_submission(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+            'submission_deadline_at' => now()->subDay(),
+            'review_deadline_at' => now()->addDays(4),
+            'coordinator_is_reviewer' => true,
+        ]);
+        $own = $this->makeWork($event, $coordinator);
+        $other = $this->makeWork($event, $author);
+
+        $this->actingAs($coordinator)
+            ->post(route('events.works.reviewers.distribute', $event))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('work_reviewers', [
+            'work_id' => $own->id,
+            'reviewer_user_id' => $coordinator->id,
+        ]);
+        $this->assertDatabaseHas('work_reviewers', [
+            'work_id' => $other->id,
+            'reviewer_user_id' => $coordinator->id,
+        ]);
     }
 
     public function test_coordinator_can_review_directly_when_there_are_no_reviewers(): void
@@ -223,9 +288,7 @@ class ReviewWindowTest extends TestCase
         ]);
 
         $this->actingAs($coordinator)
-            ->post(route('events.works.reviewers.distribute', $event), [
-                'work_ids' => [$work->id],
-            ])
+            ->post(route('events.works.reviewers.distribute', $event))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
@@ -285,6 +348,7 @@ class ReviewWindowTest extends TestCase
             ->assertSee('Vinculação de avaliadores')
             ->assertSee('Eu mesmo vou avaliar os trabalhos')
             ->assertSee('Distribuir avaliadores')
+            ->assertDontSee('Trabalhos que receberão avaliadores')
             ->assertDontSee('Vincular minha avaliação');
 
         $this->actingAs($coordinator)
@@ -319,9 +383,7 @@ class ReviewWindowTest extends TestCase
         ]);
 
         $this->actingAs($coordinator)
-            ->post(route('events.works.reviewers.distribute', $event), [
-                'work_ids' => [$work->id],
-            ])
+            ->post(route('events.works.reviewers.distribute', $event))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 

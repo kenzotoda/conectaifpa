@@ -69,8 +69,11 @@
                 <div class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-5">
                     <div class="min-w-0 flex-1">
                         <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl lg:text-[1.875rem] leading-tight [overflow-wrap:anywhere] m-0">{{ $work->listTitleCompact(true) }}</h1>
-                        <p class="mt-3 m-0">
+                        <p class="mt-3 m-0 flex flex-wrap items-center gap-2">
                             <span class="inline-flex items-center rounded-lg px-3 py-1 text-sm font-semibold {{ $workStatusBadgeClass }}">{{ $work->statusLabel() }}</span>
+                            @if(!empty($isCoauthor))
+                                <span class="inline-flex items-center rounded-lg px-3 py-1 text-sm font-semibold dash-badge">Você é coautor</span>
+                            @endif
                         </p>
                     </div>
                     <div class="flex flex-col gap-2 shrink-0 w-full xl:w-auto xl:max-w-[22rem]">
@@ -312,6 +315,8 @@
                                     <p class="text-base font-bold text-slate-900 m-0"><span class="text-slate-500 font-semibold">{{ $author->author_order }}.</span> {{ $author->author_name }}</p>
                                     @if($author->is_main_author)
                                         <span class="inline-flex items-center rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-900 ring-1 ring-emerald-200/90">Autor principal</span>
+                                    @elseif((int) $author->user_id === (int) auth()->id() || strcasecmp((string) $author->author_email, (string) auth()->user()->email) === 0)
+                                        <span class="inline-flex items-center rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-900 ring-1 ring-sky-200/90">Você</span>
                                     @endif
                                 </div>
                                 @if($author->author_email)

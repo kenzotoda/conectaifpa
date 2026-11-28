@@ -585,7 +585,7 @@ class ReviewController extends Controller
             $event->coordinator_is_reviewer = true;
             $event->save();
 
-            return back()->with('msg', 'Opção marcada. Selecione os trabalhos e confirme a vinculação. Nenhum trabalho foi atribuído a você ainda.');
+            return back()->with('msg', 'Opção marcada. Confirme a vinculação para avaliar todos os trabalhos elegíveis. Nenhum trabalho foi atribuído a você ainda.');
         }
 
         if ($this->coordinatorHasCompletedReview($event)) {
@@ -646,7 +646,7 @@ class ReviewController extends Controller
         }
 
         if ($event->coordinatorActsAsReviewer()) {
-            return $this->distributeCoordinatorAsReviewer($request, $event);
+            return $this->distributeCoordinatorAsReviewer($event);
         }
 
         $minReviewers = $event->minReviewersPerWork();
@@ -660,14 +660,10 @@ class ReviewController extends Controller
         ];
 
         $data = $request->validate([
-            'work_ids' => ['required', 'array', 'min:1'],
-            'work_ids.*' => ['integer', Rule::exists('works', 'id')],
             'reviewer_ids' => ['required', 'array', 'min:1'],
             'reviewer_ids.*' => ['integer', Rule::exists('users', 'id')],
             'reviewers_per_work' => ['required', 'integer', 'min:'.$minReviewers, 'max:'.$maxReviewers],
         ], [
-            'work_ids.required' => 'Selecione pelo menos um trabalho para receber avaliadores.',
-            'work_ids.min' => 'Selecione pelo menos um trabalho para receber avaliadores.',
             'reviewer_ids.required' => 'Selecione pelo menos um avaliador.',
             'reviewer_ids.min' => 'Selecione pelo menos um avaliador.',
             'reviewers_per_work.required' => 'Informe quantos avaliadores serão vinculados por trabalho.',
@@ -701,24 +697,7 @@ class ReviewController extends Controller
             ])->withInput();
         }
 
-        $requestedWorkIds = collect($data['work_ids'] ?? [])
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values();
-
-        $works = Work::query()
-            ->with(['reviewerAssignments'])
-            ->where('event_id', $event->id)
-            ->whereIn('id', $requestedWorkIds)
-            ->whereIn('status', $eligibleStatuses)
-            ->orderBy('id')
-            ->get();
-
-        if ($works->count() !== $requestedWorkIds->count()) {
-            return back()->withErrors([
-                'work_ids' => 'Alguns trabalhos selecionados não pertencem a este evento ou não estão elegíveis para distribuição.',
-            ])->withInput();
-        }
+        $works = $this->eligibleWorksForDistribution($event, $eligibleStatuses);
 
         if ($works->isEmpty()) {
             return back()->with('msg', 'Não há trabalhos elegíveis para distribuição de avaliadores.');
@@ -832,7 +811,7 @@ class ReviewController extends Controller
         );
     }
 
-    private function distributeCoordinatorAsReviewer(Request $request, Event $event)
+    private function distributeCoordinatorAsReviewer(Event $event)
     {
         $coordinatorId = (int) $event->user_id;
         $eligibleStatuses = [
@@ -842,38 +821,16 @@ class ReviewController extends Controller
             Work::STATUS_ACCEPTED_WITH_CORRECTIONS,
         ];
 
-        $data = $request->validate([
-            'work_ids' => ['required', 'array', 'min:1'],
-            'work_ids.*' => ['integer', Rule::exists('works', 'id')],
-        ], [
-            'work_ids.required' => 'Selecione pelo menos um trabalho para avaliar.',
-            'work_ids.min' => 'Selecione pelo menos um trabalho para avaliar.',
-        ]);
+        $works = $this->eligibleWorksForDistribution($event, $eligibleStatuses);
+        $ownWorks = $works->filter(fn (Work $work) => (int) $work->submitter_user_id === $coordinatorId)->values();
+        $works = $works->reject(fn (Work $work) => (int) $work->submitter_user_id === $coordinatorId)->values();
 
-        $requestedWorkIds = collect($data['work_ids'] ?? [])
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->values();
+        if ($works->isEmpty()) {
+            $message = $ownWorks->isNotEmpty()
+                ? 'Nenhum trabalho foi vinculado. Os trabalhos elegíveis foram enviados por você, e o autor não avalia a própria submissão.'
+                : 'Não há trabalhos elegíveis para avaliação.';
 
-        $works = Work::query()
-            ->with(['reviewerAssignments'])
-            ->where('event_id', $event->id)
-            ->whereIn('id', $requestedWorkIds)
-            ->whereIn('status', $eligibleStatuses)
-            ->orderBy('id')
-            ->get();
-
-        if ($works->count() !== $requestedWorkIds->count()) {
-            return back()->withErrors([
-                'work_ids' => 'Alguns trabalhos selecionados não pertencem a este evento ou não estão elegíveis para avaliação.',
-            ])->withInput();
-        }
-
-        $ownWork = $works->first(fn (Work $work) => (int) $work->submitter_user_id === $coordinatorId);
-        if ($ownWork) {
-            return back()->withErrors([
-                'work_ids' => 'Você não pode avaliar um trabalho enviado por você: '.$ownWork->listTitle(true).'.',
-            ])->withInput();
+            return back()->with('msg', $message);
         }
 
         DB::transaction(function () use ($works, $coordinatorId) {
@@ -920,11 +877,29 @@ class ReviewController extends Controller
 
         $worksCount = $works->count();
         $label = $worksCount > 1 ? 'trabalhos' : 'trabalho';
+        $message = "A avaliação de {$worksCount} {$label} ficou só com o coordenador do evento. Outros vínculos desses trabalhos foram removidos. Ao enviar o parecer, a decisão é registrada na hora.";
+        $skipped = $ownWorks->count();
+        if ($skipped > 0) {
+            $skippedLabel = $skipped > 1
+                ? 'trabalhos enviados por você ficaram de fora'
+                : 'trabalho enviado por você ficou de fora';
+            $message .= " {$skipped} {$skippedLabel}, porque o autor não avalia a própria submissão.";
+        }
 
-        return back()->with(
-            'msg',
-            "A avaliação de {$worksCount} {$label} ficou só com o coordenador do evento. Outros vínculos desses trabalhos foram removidos. Ao enviar o parecer, a decisão é registrada na hora."
-        );
+        return back()->with('msg', $message);
+    }
+
+    /**
+     * @param  list<string>  $eligibleStatuses
+     */
+    private function eligibleWorksForDistribution(Event $event, array $eligibleStatuses)
+    {
+        return Work::query()
+            ->with(['reviewerAssignments'])
+            ->where('event_id', $event->id)
+            ->whereIn('status', $eligibleStatuses)
+            ->orderBy('id')
+            ->get();
     }
 
     private function coordinatorHasCompletedReview(Event $event): bool

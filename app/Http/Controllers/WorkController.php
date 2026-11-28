@@ -39,7 +39,13 @@ class WorkController extends Controller
             ->paginate(self::WORK_LIST_PER_PAGE)
             ->withQueryString();
 
-        return view('works.my', compact('works'));
+        $coauthoredWorks = Work::with(['event', 'authors', 'submitter'])
+            ->whereUserIsCoauthor($user)
+            ->orderByDesc('created_at')
+            ->paginate(self::WORK_LIST_PER_PAGE, ['*'], 'coautor')
+            ->withQueryString();
+
+        return view('works.my', compact('works', 'coauthoredWorks'));
     }
 
     public function indexByEvent($eventId)
@@ -70,18 +76,10 @@ class WorkController extends Controller
             Work::STATUS_ACCEPTED_WITH_CORRECTIONS,
         ];
 
-        $worksForDistribution = Work::query()
-            ->with(['submitter'])
-            ->withCount('reviewerAssignments')
+        $eligibleWorksCount = Work::query()
             ->where('event_id', $event->id)
             ->whereIn('status', $eligibleForDistributionStatuses)
-            ->orderBy('work_type')
-            ->orderBy('id')
-            ->get();
-
-        $worksGroupedByType = $worksForDistribution->groupBy('work_type');
-
-        $oldWorkIds = collect(old('work_ids', []))->map(fn ($id) => (int) $id)->all();
+            ->count();
 
         $availableReviewers = User::query()
             ->where('role', User::ROLE_REVIEWER)
@@ -105,8 +103,7 @@ class WorkController extends Controller
             'minReviewers',
             'maxReviewers',
             'distributionAllowed',
-            'worksGroupedByType',
-            'oldWorkIds',
+            'eligibleWorksCount',
             'coordinatorActsAsReviewer',
             'coordinatorReviewLocked'
         ));
@@ -185,7 +182,7 @@ class WorkController extends Controller
         ])
             ->findOrFail($workId);
 
-        [$isOwner, $isCoordinator, $isAssignedReviewer] = $this->resolveWorkAccess($work);
+        [, $isCoordinator, $isAssignedReviewer, $isCoauthor] = $this->resolveWorkAccess($work);
 
         $reviewRecommendations = $work->reviews
             ->whereNotNull('submitted_at')
@@ -216,6 +213,7 @@ class WorkController extends Controller
             'work',
             'isCoordinator',
             'isAssignedReviewer',
+            'isCoauthor',
             'hasReviewConflict',
             'allReviewersCompleted',
             'computedFinalScoreAverage',
@@ -226,9 +224,9 @@ class WorkController extends Controller
     public function download($workId)
     {
         $work = Work::with('event')->findOrFail($workId);
-        [$isOwner, $isCoordinator, $isAssignedReviewer] = $this->resolveWorkAccess($work);
+        [$isOwner, $isCoordinator, $isAssignedReviewer, $isCoauthor] = $this->resolveWorkAccess($work);
 
-        if (! $isOwner && ! $isCoordinator && ! $isAssignedReviewer) {
+        if (! $isOwner && ! $isCoordinator && ! $isAssignedReviewer && ! $isCoauthor) {
             abort(403, 'Acesso negado.');
         }
 
@@ -790,12 +788,16 @@ class WorkController extends Controller
         $isAssignedReviewer = $work->reviewerAssignments()
             ->where('reviewer_user_id', $user->id)
             ->exists();
+        $isCoauthor = Work::query()
+            ->whereKey($work->id)
+            ->whereUserIsCoauthor($user)
+            ->exists();
 
-        if (! $isOwner && ! $isCoordinator && ! $isAssignedReviewer) {
+        if (! $isOwner && ! $isCoordinator && ! $isAssignedReviewer && ! $isCoauthor) {
             abort(403, 'Acesso negado.');
         }
 
-        return [$isOwner, $isCoordinator, $isAssignedReviewer];
+        return [$isOwner, $isCoordinator, $isAssignedReviewer, $isCoauthor];
     }
 
     private function availableWorkTypesForEvent(Event $event, ?string $currentType = null): array

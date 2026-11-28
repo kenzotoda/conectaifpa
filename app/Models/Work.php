@@ -349,6 +349,26 @@ class Work extends Model
         return $this->hasMany(WorkAuthor::class)->orderBy('author_order');
     }
 
+    /**
+     * Trabalhos em que a pessoa foi informada como coautora, sem ser quem enviou.
+     */
+    public function scopeWhereUserIsCoauthor(Builder $query, User $user): Builder
+    {
+        $email = strtolower(trim((string) $user->email));
+
+        return $query
+            ->where('submitter_user_id', '!=', $user->id)
+            ->whereHas('authors', function (Builder $authors) use ($user, $email) {
+                $authors->where('is_main_author', false)
+                    ->where(function (Builder $match) use ($user, $email) {
+                        $match->where('user_id', $user->id);
+                        if ($email !== '') {
+                            $match->orWhereRaw('LOWER(author_email) = ?', [$email]);
+                        }
+                    });
+            });
+    }
+
     public function reviewers()
     {
         return $this->belongsToMany(User::class, 'work_reviewers', 'work_id', 'reviewer_user_id')

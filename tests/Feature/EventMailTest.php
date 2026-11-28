@@ -137,7 +137,6 @@ class EventMailTest extends TestCase
         $work = $this->makeWork($event, $participant);
 
         $payload = [
-            'work_ids' => [$work->id],
             'reviewer_ids' => [$reviewer->id],
             'reviewers_per_work' => 1,
         ];

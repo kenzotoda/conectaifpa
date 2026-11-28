@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Event;
 use App\Models\User;
 use App\Models\Work;
+use App\Models\WorkAuthor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -93,6 +94,71 @@ class RepeatedWorkSubmissionTest extends TestCase
             ->assertOk()
             ->assertSee('Resumo Simples')
             ->assertSee('Artigo Completo');
+    }
+
+    public function test_coauthor_sees_the_work_without_enrolling_in_the_event(): void
+    {
+        $author = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Autor Principal',
+            'email' => 'autor@example.com',
+        ]);
+        $coauthor = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Coautor Real',
+            'email' => 'coautor@example.com',
+        ]);
+        $event = $this->eventOpenForSubmissions();
+        $event->users()->attach($author->id);
+
+        $work = Work::create([
+            'event_id' => $event->id,
+            'submitter_user_id' => $author->id,
+            'work_type' => Work::TYPE_RESUMO_SIMPLES,
+            'file_path' => 'arquivo.pdf',
+            'status' => Work::STATUS_SUBMITTED,
+        ]);
+        WorkAuthor::create([
+            'work_id' => $work->id,
+            'user_id' => $author->id,
+            'author_name' => $author->name,
+            'author_email' => $author->email,
+            'is_main_author' => true,
+            'author_order' => 1,
+        ]);
+        WorkAuthor::create([
+            'work_id' => $work->id,
+            'user_id' => $coauthor->id,
+            'author_name' => $coauthor->name,
+            'author_email' => $coauthor->email,
+            'is_main_author' => false,
+            'author_order' => 2,
+        ]);
+
+        $this->assertFalse($event->users()->where('users.id', $coauthor->id)->exists());
+
+        $this->actingAs($coauthor)
+            ->get(route('works.my'))
+            ->assertOk()
+            ->assertSee('Coautorias')
+            ->assertSee('Autor Principal')
+            ->assertSee($event->title)
+            ->assertSee('Resumo Simples');
+
+        $this->actingAs($coauthor)
+            ->get(route('works.show', $work))
+            ->assertOk()
+            ->assertSee('Você é coautor');
+
+        $this->actingAs($author)
+            ->get(route('works.my'))
+            ->assertOk()
+            ->assertDontSee('Coautorias');
+
+        $stranger = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $this->actingAs($stranger)
+            ->get(route('works.show', $work))
+            ->assertForbidden();
     }
 
     private function eventOpenForSubmissions(): Event

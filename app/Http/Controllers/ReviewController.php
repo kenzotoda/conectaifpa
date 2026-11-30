@@ -585,7 +585,11 @@ class ReviewController extends Controller
             $event->coordinator_is_reviewer = true;
             $event->save();
 
-            return back()->with('msg', 'Opção marcada. Confirme a vinculação para avaliar todos os trabalhos elegíveis. Nenhum trabalho foi atribuído a você ainda.');
+            if (! $event->acceptsSubmissions() || ! $event->workSubmissionDeadlinePassed() || ! $event->reviewersEvaluationWindowOpen()) {
+                return back()->with('msg', 'Opção marcada. Os trabalhos passam para você quando o prazo de avaliação estiver aberto.');
+            }
+
+            return back()->with('msg', $this->assignCoordinatorAsReviewer($event));
         }
 
         if ($this->coordinatorHasCompletedReview($event)) {
@@ -646,7 +650,7 @@ class ReviewController extends Controller
         }
 
         if ($event->coordinatorActsAsReviewer()) {
-            return $this->distributeCoordinatorAsReviewer($event);
+            return back()->with('msg', $this->assignCoordinatorAsReviewer($event));
         }
 
         $minReviewers = $event->minReviewersPerWork();
@@ -811,7 +815,7 @@ class ReviewController extends Controller
         );
     }
 
-    private function distributeCoordinatorAsReviewer(Event $event)
+    public function assignCoordinatorAsReviewer(Event $event): string
     {
         $coordinatorId = (int) $event->user_id;
         $eligibleStatuses = [
@@ -830,7 +834,7 @@ class ReviewController extends Controller
                 ? 'Nenhum trabalho foi vinculado. Os trabalhos elegíveis foram enviados por você, e o autor não avalia a própria submissão.'
                 : 'Não há trabalhos elegíveis para avaliação.';
 
-            return back()->with('msg', $message);
+            return $message;
         }
 
         DB::transaction(function () use ($works, $coordinatorId) {
@@ -886,7 +890,7 @@ class ReviewController extends Controller
             $message .= " {$skipped} {$skippedLabel}, porque o autor não avalia a própria submissão.";
         }
 
-        return back()->with('msg', $message);
+        return $message;
     }
 
     /**

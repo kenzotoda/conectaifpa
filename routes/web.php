@@ -103,6 +103,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/works/{work}/coordinator-feedback/download', [WorkController::class, 'downloadCoordinatorFeedback'])
         ->name('works.coordinator-feedback.download');
     Route::get('/works/{work}/edit', [WorkController::class, 'edit'])->name('works.edit');
+    Route::patch('/works/{work}/type', [WorkController::class, 'updateType'])
+        ->middleware('managesEvent')
+        ->name('works.type.update');
     Route::put('/works/{work}', [WorkController::class, 'update'])->name('works.update');
     Route::post('/works/{work}/submit-correction', [WorkController::class, 'submitCorrection'])->name('works.submit-correction');
     Route::delete('/works/{work}', [WorkController::class, 'destroy'])

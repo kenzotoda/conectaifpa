@@ -43,6 +43,6 @@
         aria-label="Ativar ou desativar alto contraste"
     >
         <ion-icon name="contrast-outline" class="text-lg shrink-0" aria-hidden="true"></ion-icon>
-        <span class="{{ $isDrawer ? 'inline' : 'hidden lg:inline' }} text-xs font-semibold whitespace-nowrap">Contraste</span>
+        <span class="{{ $isDrawer ? 'inline' : 'hidden xl:inline' }} text-xs font-semibold whitespace-nowrap">Contraste</span>
     </button>
 </div>

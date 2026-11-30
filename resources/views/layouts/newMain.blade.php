@@ -25,7 +25,7 @@
     <header class="site-header sticky top-0 z-50">
         <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {{-- Mobile: logo + hambúrguer. Acessibilidade no painel #mobile-menu. --}}
-            <div class="flex items-center justify-between gap-3 min-w-0 w-full min-h-16">
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 min-w-0 w-full min-h-16 py-2">
                 <div class="flex items-center gap-3 sm:gap-5 min-w-0 flex-1 md:flex-initial">
                     <a href="/" class="flex items-center gap-2 sm:gap-2.5 no-underline group min-w-0 shrink-0">
                         @include('partials.brand-mark', ['class' => 'w-9 h-9 sm:w-10 sm:h-10'])
@@ -37,25 +37,25 @@
                 </div>
 
                 <!-- Desktop Navigation -->
-                <div class="site-nav-desktop hidden items-center gap-1 lg:gap-2 flex-shrink-0 min-w-0">
+                <div class="site-nav-desktop hidden flex-wrap items-center justify-end gap-1 xl:gap-2 min-w-0 flex-1">
                     <a href="/#eventos"
-                       class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
+                       class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                         Eventos
                     </a>
                     <a href="{{ route('certificates.lookup') }}"
-                       class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
+                       class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                         Validar certificado
                     </a>
 
                     @auth
                         <a href="{{ route('profile.show') }}"
-                           class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
+                           class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                             Minha conta
                         </a>
                         @if(auth()->user()->isCoordinator())
                             @if(auth()->user()->canAccessReviewerArea())
                                 <details class="relative">
-                                    <summary class="site-nav-link list-none px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                                    <summary class="site-nav-link list-none whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
                                         Área do coordenador
                                         <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
                                     </summary>
@@ -78,12 +78,12 @@
                                 </details>
                             @else
                                 <a href="/dashboard"
-                                   class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
+                                   class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                                     Painel
                                 </a>
                                 @if(auth()->user()->hasIssuedCertificates())
                                     <a href="{{ route('certificates.my') }}"
-                                       class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
+                                       class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                                         Meus certificados
                                     </a>
                                 @endif

@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class WorkController extends Controller
@@ -95,6 +96,29 @@ class WorkController extends Controller
             ->where('status', WorkReviewer::STATUS_COMPLETED)
             ->whereHas('work', fn ($query) => $query->where('event_id', $event->id))
             ->exists();
+
+        if (
+            $coordinatorActsAsReviewer
+            && $distributionAllowed
+            && $event->acceptsSubmissions()
+            && $event->workSubmissionDeadlinePassed()
+        ) {
+            $pendingCoordinatorLinks = Work::query()
+                ->where('event_id', $event->id)
+                ->whereIn('status', $eligibleForDistributionStatuses)
+                ->where('submitter_user_id', '!=', $event->user_id)
+                ->whereDoesntHave('reviewerAssignments', function ($query) use ($event) {
+                    $query->where('reviewer_user_id', $event->user_id);
+                })
+                ->exists();
+
+            if ($pendingCoordinatorLinks) {
+                session()->now(
+                    'msg',
+                    app(ReviewController::class)->assignCoordinatorAsReviewer($event)
+                );
+            }
+        }
 
         return view('works.index', compact(
             'event',
@@ -321,6 +345,36 @@ class WorkController extends Controller
             'Content-Type' => $this->mimeFromExtension($extension),
             'Content-Disposition' => 'attachment; filename="'.$downloadName.'"',
         ]);
+    }
+
+    public function updateType(Request $request, $workId)
+    {
+        $work = Work::with('event')->findOrFail($workId);
+
+        if (! auth()->user()?->managesEvent($work->event)) {
+            abort(403, 'Acesso negado.');
+        }
+
+        $allowed = array_keys(Work::workTypeLabels());
+        foreach ($work->event->acceptedWorkTypes() as $type) {
+            $allowed[] = (string) $type;
+        }
+        if (filled($work->work_type)) {
+            $allowed[] = (string) $work->work_type;
+        }
+        $allowed = array_values(array_unique($allowed));
+
+        $data = $request->validate([
+            'work_type' => ['required', 'string', 'max:255', Rule::in($allowed)],
+        ], [
+            'work_type.required' => 'Selecione o tipo de trabalho.',
+            'work_type.in' => 'Tipo de trabalho inválido.',
+        ]);
+
+        $work->work_type = $data['work_type'];
+        $work->save();
+
+        return back()->with('msg', 'Tipo do trabalho atualizado.');
     }
 
     public function edit($workId)

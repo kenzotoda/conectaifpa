@@ -25,9 +25,9 @@
             <p class="dash-text text-sm mb-4">
                 @if($coordinatorActsAsReviewer)
                     @if((int) auth()->id() === (int) $event->user_id)
-                        Você marcou que vai avaliar os trabalhos. A vinculação abaixo inclui todos os trabalhos que ainda podem ser avaliados, e o parecer que enviar já registra a decisão.
+                        Você marcou que vai avaliar os trabalhos. Os que ainda podem ser avaliados ficam com você, e o parecer que enviar já registra a decisão.
                     @else
-                        O coordenador deste evento marcou que vai avaliar os trabalhos. A vinculação abaixo inclui todos os trabalhos que ainda podem ser avaliados.
+                        O coordenador deste evento marcou que vai avaliar os trabalhos. Os que ainda podem ser avaliados ficam com ele.
                     @endif
                 @else
                     Depois do prazo de submissão e dentro do prazo de avaliação, escolha os avaliadores e distribua.
@@ -76,7 +76,7 @@
                                onchange="this.form.submit()">
                         <span class="text-sm text-slate-700">
                             <span class="font-medium text-slate-900">Eu mesmo vou avaliar os trabalhos</span>
-                            <span class="block text-slate-500 mt-1">Marque se não houver avaliadores ou se você quiser fazer a avaliação. A marcação ainda não vincula os trabalhos: o botão abaixo vincula você a todos os que ainda podem ser avaliados.</span>
+                            <span class="block text-slate-500 mt-1">Marque para avaliar os trabalhos deste evento. Os que ainda podem ser avaliados passam para você na hora, exceto os que você enviou. Depois, abra minhas avaliações para emitir os pareceres.</span>
                         </span>
                     </label>
                 </form>
@@ -90,33 +90,13 @@
                             <ion-icon name="clipboard-outline"></ion-icon>
                             Abrir minhas avaliações
                         </a>
+                        <p class="text-sm text-slate-500 mt-2 m-0">Você avalia os trabalhos deste evento, exceto os que você enviou.</p>
                     </div>
+                @elseif(! $distributionAllowed)
+                    <p class="text-sm text-slate-600 mb-4 m-0">A opção está marcada. Os trabalhos passam para você quando o prazo de avaliação estiver aberto.</p>
+                @elseif($eligibleWorksCount === 0)
+                    <p class="text-sm text-slate-500 mb-4 m-0">Não há trabalhos elegíveis para avaliação neste momento.</p>
                 @endif
-                <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-coordinator-form">
-                    @csrf
-                    <fieldset class="space-y-4 min-w-0 border-0 p-0 m-0" @disabled(!$distributionAllowed)>
-                        @if($eligibleWorksCount === 0)
-                            <p class="text-sm text-slate-500 m-0">Não há trabalhos elegíveis para avaliação neste momento.</p>
-                        @else
-                            <p class="text-sm text-slate-600 m-0">
-                                A vinculação inclui
-                                <span class="font-semibold">{{ $eligibleWorksCount }}</span>
-                                {{ $eligibleWorksCount === 1 ? 'trabalho que ainda pode ser avaliado' : 'trabalhos que ainda podem ser avaliados' }}.
-                                @if((int) auth()->id() === (int) $event->user_id)
-                                    Trabalhos enviados por você ficam de fora.
-                                @else
-                                    Trabalhos enviados pelo coordenador ficam de fora.
-                                @endif
-                            </p>
-                        @endif
-                        <button id="distribute-coordinator-button" type="submit"
-                                class="dash-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                                @disabled(!$distributionAllowed || $eligibleWorksCount === 0)>
-                            <ion-icon name="person-outline"></ion-icon>
-                            {{ (int) auth()->id() === (int) $event->user_id ? 'Vincular minha avaliação' : 'Vincular a avaliação do coordenador' }}
-                        </button>
-                    </fieldset>
-                </form>
                 @if($coordinatorReviewLocked)
                     <p class="text-sm text-slate-500 mt-4 m-0">A opção permanece marcada porque você já enviou um parecer neste evento.</p>
                 @endif
@@ -419,17 +399,113 @@
                                     @endif
                                 </td>
                                 <td data-label="Ações" class="px-3 py-3 text-right">
-                                    <a href="{{ route('works.show', $work->id) }}"
-                                       class="dash-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold no-underline transition-colors">
-                                        <ion-icon name="eye-outline" class="text-base"></ion-icon>
-                                        Detalhes
-                                    </a>
+                                    <div class="works-row-actions">
+                                        <a href="{{ route('works.show', $work->id) }}"
+                                           class="dash-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold no-underline transition-colors">
+                                            <ion-icon name="eye-outline" class="text-base"></ion-icon>
+                                            Detalhes
+                                        </a>
+                                        <button type="button"
+                                                class="dash-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
+                                                data-work-type-edit
+                                                data-work-title="{{ $work->listTitleCompact(true) }}"
+                                                data-work-type="{{ $work->work_type }}"
+                                                data-update-url="{{ route('works.type.update', $work) }}">
+                                            <ion-icon name="create-outline" class="text-base"></ion-icon>
+                                            Editar tipo
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
+
+            @php
+                $workTypeOptions = $workTypeLabels;
+                foreach ($event->acceptedWorkTypes() as $acceptedType) {
+                    $workTypeOptions[$acceptedType] = $workTypeOptions[$acceptedType] ?? $acceptedType;
+                }
+                foreach ($works as $listedWork) {
+                    $workTypeOptions[$listedWork->work_type] = $workTypeOptions[$listedWork->work_type] ?? $listedWork->work_type;
+                }
+            @endphp
+            @error('work_type')
+                <p class="text-sm text-red-600 mt-3 m-0">{{ $message }}</p>
+            @enderror
+            <dialog id="work-type-modal" aria-labelledby="work-type-modal-title">
+                <form method="POST" id="work-type-form" class="dash-card rounded-2xl p-5 sm:p-6 m-0">
+                    @csrf
+                    @method('PATCH')
+                    <h3 id="work-type-modal-title" class="dash-title font-semibold text-lg m-0">Editar tipo do trabalho</h3>
+                    <p id="work-type-modal-work" class="text-sm text-slate-600 mt-2 mb-4"></p>
+                    <label for="work-type-select" class="block text-sm font-medium text-slate-700 mb-2">Tipo do trabalho</label>
+                    <select id="work-type-select" name="work_type" class="dash-field w-full px-4 py-3 rounded-xl outline-none" required>
+                        @foreach($workTypeOptions as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    <div class="flex items-center justify-end gap-2 mt-5">
+                        <button type="button" data-work-type-cancel class="dash-btn-secondary px-4 py-2 rounded-lg text-sm font-semibold">Cancelar</button>
+                        <button type="submit" class="dash-btn px-4 py-2 rounded-lg text-sm font-semibold">Salvar</button>
+                    </div>
+                </form>
+            </dialog>
+            <style>
+                .works-row-actions {
+                    display: flex;
+                    flex-wrap: wrap;
+                    justify-content: flex-end;
+                    gap: 0.4rem;
+                }
+                #work-type-modal {
+                    border: 0;
+                    padding: 0;
+                    width: min(28rem, calc(100vw - 2rem));
+                    background: transparent;
+                }
+                #work-type-modal::backdrop {
+                    background: rgba(15, 23, 42, 0.45);
+                }
+            </style>
+            <script>
+                (function () {
+                    const modal = document.getElementById('work-type-modal');
+                    const form = document.getElementById('work-type-form');
+                    const select = document.getElementById('work-type-select');
+                    const workLabel = document.getElementById('work-type-modal-work');
+                    if (!modal || !form || !select || !workLabel) {
+                        return;
+                    }
+
+                    document.addEventListener('click', (event) => {
+                        const button = event.target.closest('[data-work-type-edit]');
+                        if (!button) {
+                            return;
+                        }
+
+                        const current = button.getAttribute('data-work-type') || '';
+                        form.action = button.getAttribute('data-update-url') || '';
+                        if (current && !select.querySelector('option[value="' + CSS.escape(current) + '"]')) {
+                            const option = document.createElement('option');
+                            option.value = current;
+                            option.textContent = current;
+                            select.appendChild(option);
+                        }
+                        select.value = current;
+                        workLabel.textContent = button.getAttribute('data-work-title') || '';
+                        modal.showModal();
+                    });
+
+                    modal.querySelector('[data-work-type-cancel]')?.addEventListener('click', () => modal.close());
+                    modal.addEventListener('click', (event) => {
+                        if (event.target === modal) {
+                            modal.close();
+                        }
+                    });
+                })();
+            </script>
         @endif
     </div>
 </div>

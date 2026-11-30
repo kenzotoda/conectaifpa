@@ -429,13 +429,13 @@
     }
 
     #worksTable .works-col-id { width: 7%; }
-    #worksTable .works-col-title { width: 16%; }
+    #worksTable .works-col-title { width: 14%; }
     #worksTable .works-col-author { width: 14%; }
     #worksTable .works-col-type { width: 15%; }
     #worksTable .works-col-status { width: 11%; }
     #worksTable .works-col-reviewers { width: 11%; }
     #worksTable .works-col-decision { width: 12%; }
-    #worksTable .works-col-actions { width: 14%; }
+    #worksTable .works-col-actions { width: 16%; }
 }
 
 @media (max-width: 899px) {
@@ -643,6 +643,11 @@
 @media (min-width: 1024px) {
     .site-nav-desktop {
         display: flex !important;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        flex: 1 1 auto;
+        min-width: 0;
+        row-gap: 0.25rem;
     }
 
     #menu-toggle,

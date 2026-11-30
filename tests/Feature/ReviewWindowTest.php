@@ -279,24 +279,21 @@ class ReviewWindowTest extends TestCase
 
         $this->actingAs($coordinator)
             ->post(route('events.works.coordinator-reviewer', $event), ['enabled' => 1])
-            ->assertRedirect();
-
-        $this->assertTrue($event->fresh()->coordinatorActsAsReviewer());
-        $this->assertDatabaseMissing('work_reviewers', [
-            'work_id' => $work->id,
-            'reviewer_user_id' => $coordinator->id,
-        ]);
-
-        $this->actingAs($coordinator)
-            ->post(route('events.works.reviewers.distribute', $event))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
+        $this->assertTrue($event->fresh()->coordinatorActsAsReviewer());
         $this->assertDatabaseHas('work_reviewers', [
             'work_id' => $work->id,
             'reviewer_user_id' => $coordinator->id,
         ]);
         Notification::assertNothingSent();
+
+        $this->actingAs($coordinator)
+            ->get(route('events.works.index', $event))
+            ->assertOk()
+            ->assertSee('Abrir minhas avaliações')
+            ->assertDontSee('Vincular minha avaliação');
 
         $this->actingAs($coordinator)
             ->get(route('reviews.assigned'))
@@ -327,7 +324,7 @@ class ReviewWindowTest extends TestCase
             ->assertDontSee('Decisão final da coordenação');
     }
 
-    public function test_marking_self_review_does_not_assign_works_even_when_reviewers_exist(): void
+    public function test_marking_self_review_assigns_works_immediately_even_when_reviewers_exist(): void
     {
         $coordinator = User::factory()->create();
         User::factory()->create(['role' => User::ROLE_REVIEWER]);
@@ -353,12 +350,58 @@ class ReviewWindowTest extends TestCase
 
         $this->actingAs($coordinator)
             ->post(route('events.works.coordinator-reviewer', $event), ['enabled' => 1])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
 
         $this->assertTrue($event->fresh()->coordinatorActsAsReviewer());
-        $this->assertDatabaseMissing('work_reviewers', [
+        $this->assertDatabaseHas('work_reviewers', [
             'work_id' => $work->id,
+            'reviewer_user_id' => $coordinator->id,
         ]);
+    }
+
+    public function test_coordinator_can_correct_the_submitted_work_type(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+        ]);
+        $work = $this->makeWork($event, $author, [
+            'work_type' => Work::TYPE_RELATORIO_TECNICO,
+            'title' => 'Relatorio enviado pelo participante',
+        ]);
+
+        $this->actingAs($coordinator)
+            ->get(route('events.works.index', $event))
+            ->assertOk()
+            ->assertSee('Editar tipo')
+            ->assertSee('Relatório Técnico')
+            ->assertSee('Resumo Simples');
+
+        $this->actingAs($author)
+            ->patch(route('works.type.update', $work), [
+                'work_type' => Work::TYPE_RESUMO_SIMPLES,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($coordinator)
+            ->patch(route('works.type.update', $work), [
+                'work_type' => 'tipo-inexistente',
+            ])
+            ->assertSessionHasErrors('work_type');
+
+        $this->actingAs($coordinator)
+            ->patch(route('works.type.update', $work), [
+                'work_type' => Work::TYPE_RESUMO_SIMPLES,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $work->refresh();
+        $this->assertSame(Work::TYPE_RESUMO_SIMPLES, $work->work_type);
+        $this->assertSame('Relatorio enviado pelo participante', $work->title);
     }
 
     public function test_linking_the_coordinator_replaces_other_reviewers(): void

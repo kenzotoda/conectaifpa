@@ -41,6 +41,7 @@ class ReviewController extends Controller
             },
         ])
             ->where('reviewer_user_id', $user->id)
+            ->whereHas('work')
             ->orderByDesc('created_at')
             ->paginate(self::ASSIGNED_REVIEWS_PER_PAGE)
             ->withQueryString();

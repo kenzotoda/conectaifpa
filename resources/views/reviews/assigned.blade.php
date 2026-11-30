@@ -39,6 +39,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                             @foreach($assignments as $assignment)
+                            @continue(! $assignment->work || ! $assignment->work->event)
                             @php
                                 $eventModel = $assignment->work->event;
                                 $submissionDeadline = $eventModel->submission_deadline_at;

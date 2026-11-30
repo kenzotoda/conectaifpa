@@ -8,6 +8,7 @@ use App\Models\Work;
 use App\Models\WorkReviewer;
 use App\Notifications\ReviewerAssigned;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -254,6 +255,60 @@ class ReviewWindowTest extends TestCase
             'work_id' => $other->id,
             'reviewer_user_id' => $coordinator->id,
         ]);
+    }
+
+    public function test_assigned_reviews_skip_a_removed_work(): void
+    {
+        $reviewer = User::factory()->create(['role' => User::ROLE_REVIEWER]);
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $event = $this->makeEvent();
+        $kept = $this->makeWork($event, $author, ['title' => 'Trabalho que permanece']);
+        $removed = $this->makeWork($event, $author, ['title' => 'Trabalho excluido']);
+
+        foreach ([$kept, $removed] as $work) {
+            WorkReviewer::create([
+                'work_id' => $work->id,
+                'reviewer_user_id' => $reviewer->id,
+                'assigned_by' => $event->user_id,
+                'assigned_at' => now(),
+                'status' => WorkReviewer::STATUS_ASSIGNED,
+            ]);
+        }
+
+        $removed->delete();
+
+        $this->actingAs($reviewer)
+            ->get(route('reviews.assigned'))
+            ->assertOk()
+            ->assertSee('Trabalho que permanece')
+            ->assertDontSee('Trabalho excluido');
+    }
+
+    public function test_deleting_a_work_removes_its_review_assignment(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $reviewer = User::factory()->create(['role' => User::ROLE_REVIEWER]);
+        $event = $this->makeEvent(['user_id' => $coordinator->id]);
+        Http::fake();
+        $work = $this->makeWork($event, $author, ['title' => 'Trabalho a excluir']);
+        WorkReviewer::create([
+            'work_id' => $work->id,
+            'reviewer_user_id' => $reviewer->id,
+            'assigned_by' => $coordinator->id,
+            'assigned_at' => now(),
+            'status' => WorkReviewer::STATUS_ASSIGNED,
+        ]);
+
+        $this->actingAs($coordinator)
+            ->delete(route('works.destroy', $work))
+            ->assertRedirect(route('events.works.index', $event));
+
+        $this->assertSame(0, WorkReviewer::query()->where('work_id', $work->id)->count());
+        $this->actingAs($reviewer)
+            ->get(route('reviews.assigned'))
+            ->assertOk()
+            ->assertDontSee('Trabalho a excluir');
     }
 
     public function test_coordinator_can_review_directly_when_there_are_no_reviewers(): void

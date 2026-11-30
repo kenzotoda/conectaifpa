@@ -595,6 +595,7 @@ class WorkController extends Controller
             $this->deleteFileFromStorage($work->coordinator_feedback_file_path);
             $this->deleteFileFromStorage($work->final_version_file_path);
 
+            $work->reviewerAssignments()->delete();
             $work->deleted_by_coordinator_id = auth()->id();
             $work->save();
             $work->delete();

@@ -16,14 +16,11 @@
             </p>
             <h1 class="dash-title text-2xl sm:text-[1.65rem] font-bold tracking-tight m-0">Certificados e presença</h1>
             <p class="dash-text mt-3 m-0 max-w-2xl text-sm leading-relaxed">
-                Há três marcações separadas: <strong>participação geral</strong>, <strong>apresentações</strong> (eventos com submissão) e <strong>atividades</strong>. Todos os PDFs usam o mesmo modelo visual. O texto muda conforme o tipo, e as <strong>assinaturas</strong> são as configuradas aqui para o evento.
+                Há três marcações separadas: <strong>participação geral</strong>, <strong>apresentações</strong> (eventos com submissão) e <strong>atividades</strong>. O visual de cada PDF vem do modelo enviado nesta tela. O texto muda conforme o tipo, com as tags dos dados do certificado.
             </p>
             <p class="dash-muted text-xs m-0 mt-4 max-w-2xl leading-relaxed">Ao usar qualquer botão <strong>Salvar</strong> abaixo, a página recarrega e mostra <strong>no topo</strong> se as alterações foram gravadas (mensagem em verde).</p>
         </div>
         <div class="flex flex-wrap gap-2.5 shrink-0 lg:justify-end lg:items-start">
-            <a href="{{ route('signatures.index', ['event' => $event->id]) }}" class="dash-btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline transition-colors">
-                Cadastro de assinaturas
-            </a>
             <a href="{{ route('events.certificates.issued', $event) }}" class="dash-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline transition-colors">
                 Emitidos (lista)
             </a>
@@ -33,13 +30,13 @@
     <nav class="dash-card rounded-2xl p-5" aria-label="Seções desta página">
         <p class="dash-muted text-[11px] font-bold uppercase tracking-wider m-0 mb-3">Índice</p>
         <ul class="flex flex-wrap gap-x-5 gap-y-2.5 text-sm m-0 list-none p-0 leading-snug">
-            <li><a href="#cert-assinaturas" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">1. Assinaturas nos PDFs</a></li>
+            <li><a href="#cert-modelo" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">1. Modelo e textos</a></li>
             <li><a href="#cert-presenca-geral" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">2. Presença geral</a></li>
             @if($event->acceptsSubmissions())
                 <li><a href="#cert-apresentacao" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">3. Apresentação de trabalhos</a></li>
             @endif
             <li><a href="#cert-atividades" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">@if($event->acceptsSubmissions())4.@else 3. @endif Atividades</a></li>
-            <li><a href="#cert-opcionais" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">Opcionais</a></li>
+            <li><a href="#cert-funcoes" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">@if($event->acceptsSubmissions())5.@else 4. @endif Avaliador, convidado e organização</a></li>
         </ul>
     </nav>
 
@@ -80,115 +77,7 @@
         </div>
     @endif
 
-    {{-- 1 --}}
-    <section id="cert-opcionais" class="dash-card scroll-mt-6 overflow-hidden rounded-2xl">
-        <div class="border-b border-slate-100 px-6 py-5">
-            <h2 class="dash-title text-lg font-bold m-0">Certificados opcionais</h2>
-            <p class="dash-text text-sm m-0 mt-2 max-w-3xl leading-relaxed">
-                Marque a caixa, salve e use <strong>Gerar</strong>. Exemplo: a caixa de avaliador ligada permite gerar o certificado de avaliador neste evento.
-            </p>
-        </div>
-        <form method="POST" action="{{ route('events.certificates.optional', $event) }}" class="px-6 py-5 space-y-5">
-            @csrf
-            <div class="grid md:grid-cols-2 gap-4">
-                @foreach ([
-                    'certificate_reviewer_enabled' => ['Avaliador', 'Permite gerar o certificado de avaliador neste evento.', $optionalEligible['reviewers'], $optionalIssued['reviewers'], 'certificate_reviewer_hours', null],
-                    'certificate_guest_enabled' => ['Convidado', 'Permite gerar o certificado de cada convidado da lista, em qualquer função.', $optionalEligible['guests'], $optionalIssued['guests'], 'certificate_guest_hours', 'A mesma carga para todos os convidados.'],
-                    'certificate_organization_enabled' => ['Organização', 'Permite gerar o certificado de cada organizador deste evento.', $optionalEligible['organization'], $optionalIssued['organization'], 'certificate_organization_hours', null],
-                    'certificate_coauthor_enabled' => ['Coautor', 'Permite gerar o certificado de coautor neste evento.', $optionalEligible['coauthors'], $optionalIssued['coauthors'], null, 'A carga horária de cada coautor vem do trabalho.'],
-                ] as $field => [$label, $help, $eligible, $issued, $hoursField, $hoursNote])
-                    @php
-                        $hoursValue = $hoursField ? old($hoursField, $event->{$hoursField}) : null;
-                        if ($hoursValue !== null && $hoursValue !== '' && is_numeric($hoursValue)) {
-                            $hoursValue = rtrim(rtrim(number_format((float) $hoursValue, 2, '.', ''), '0'), '.');
-                        }
-                    @endphp
-                    <article class="flex h-full flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <label class="flex items-start gap-3 min-w-0">
-                                <input type="hidden" name="{{ $field }}" value="0">
-                                <input type="checkbox" name="{{ $field }}" value="1" class="mt-1 rounded border-slate-300 text-emerald-600" @checked(filter_var(old($field, $event->{$field}), FILTER_VALIDATE_BOOLEAN))>
-                                <span class="min-w-0">
-                                    <span class="block font-semibold text-slate-900">{{ $label }}</span>
-                                    <span class="block text-sm text-slate-600 mt-1 leading-relaxed">{{ $help }}</span>
-                                </span>
-                            </label>
-                            @if($event->{$field} && ! $globalCertificatesBlockMessage && ! $optionalCertificateBlock)
-                                <button type="submit" form="optional-generate-{{ $field }}" class="dash-btn-secondary px-3 py-2 rounded-xl text-xs font-semibold shrink-0">Gerar</button>
-                            @endif
-                        </div>
-                        <p class="m-0 flex flex-wrap gap-2">
-                            <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">Elegíveis: {{ $eligible }}</span>
-                            <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">Emitidos: {{ $issued }}</span>
-                        </p>
-                        @if($hoursField)
-                            <div class="mt-auto">
-                                <label for="{{ $hoursField }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Carga horária *</label>
-                                <input id="{{ $hoursField }}" type="number" step="0.5" min="0.5" required name="{{ $hoursField }}" value="{{ $hoursValue }}" class="dash-field w-full rounded-xl px-3 py-2.5 text-sm">
-                                @if($hoursNote)
-                                    <p class="text-xs text-slate-500 m-0 mt-2">{{ $hoursNote }}</p>
-                                @endif
-                            </div>
-                        @else
-                            <p class="mt-auto text-sm text-slate-600 m-0">{{ $hoursNote }}</p>
-                        @endif
-                    </article>
-                @endforeach
-            </div>
-            <p class="text-xs text-slate-500 m-0">A carga horária de avaliador, convidado e organização é obrigatória para salvar e entra só no certificado correspondente.</p>
-            <button type="submit" class="dash-btn px-4 py-2.5 rounded-xl text-sm font-semibold">Salvar certificados opcionais</button>
-        </form>
-        @foreach ([
-            'certificate_reviewer_enabled' => ['events.certificates.generate.reviewers', 'Gerar certificados de avaliador', 'Gerar o certificado de avaliador deste evento.'],
-            'certificate_guest_enabled' => ['events.certificates.generate.guests', 'Gerar certificados de convidado', 'Gerar o certificado de convidado deste evento.'],
-            'certificate_organization_enabled' => ['events.certificates.generate.organization', 'Gerar certificados de organização', 'Gerar o certificado de organização deste evento.'],
-            'certificate_coauthor_enabled' => ['events.certificates.generate.coauthors', 'Gerar certificados de coautor', 'Gerar o certificado de coautor deste evento.'],
-        ] as $field => [$generateRoute, $swalTitle, $swalText])
-            @if($event->{$field} && ! $globalCertificatesBlockMessage && ! $optionalCertificateBlock)
-                <form id="optional-generate-{{ $field }}" method="POST" action="{{ route($generateRoute, $event) }}" class="hidden cert-batch-swal-confirm" data-swal-title="{{ $swalTitle }}" data-swal-text="{{ $swalText }}">
-                    @csrf
-                </form>
-            @endif
-        @endforeach
-        @if($optionalCertificateBlock)
-            <p class="px-6 pb-5 m-0 text-sm text-amber-900">{{ $optionalCertificateBlock }}</p>
-        @endif
-    </section>
-
-    {{-- 1 --}}
-    <section id="cert-assinaturas" class="dash-card scroll-mt-6 overflow-hidden rounded-2xl">
-        <div class="dash-accent" aria-hidden="true"></div>
-        <div class="p-6 sm:p-7 space-y-5">
-            <div class="flex flex-wrap items-start gap-4">
-                <span class="dash-avatar inline-flex h-11 min-w-[2.75rem] shrink-0 items-center justify-center rounded-xl text-sm font-bold">1</span>
-                <div class="min-w-0 flex-1">
-                    <h2 class="dash-title text-lg font-bold tracking-tight m-0">Assinaturas neste evento</h2>
-                    <p class="text-sm text-slate-600 m-0 mt-2 leading-relaxed">Imagens cadastradas em <a href="{{ route('signatures.index', ['event' => $event->id]) }}" class="text-emerald-700 font-semibold no-underline hover:underline">Assinaturas</a>. Marque quais entram em <strong>todos</strong> os PDFs emitidos por este evento (participação, apresentação e atividades).</p>
-                </div>
-            </div>
-            <div class="rounded-xl border border-slate-200/70 bg-gradient-to-b from-slate-50/80 to-white p-4 sm:p-5 shadow-inner shadow-slate-200/40 space-y-4">
-                <form id="event-signatures-form" action="{{ route('events.certificates.signatures', $event) }}" method="POST" class="space-y-4">
-                    @csrf
-                    <p class="text-xs font-medium text-slate-500 m-0">Rolagem automática quando houver várias assinaturas cadastradas.</p>
-                    <div class="grid sm:grid-cols-2 gap-2 max-h-[min(22rem,50svh)] overflow-y-auto overscroll-y-contain rounded-xl border border-slate-100 bg-white/70 p-3 shadow-inner">
-                        @forelse($signatures as $sig)
-                            <label class="flex items-start gap-3 text-sm text-slate-700 cursor-pointer rounded-lg px-2 py-2 hover:bg-white transition-colors border border-transparent hover:border-slate-100">
-                                <input type="checkbox" name="assinatura_ids[]" value="{{ $sig->id }}" @checked(in_array($sig->id, $attachedSignatureIds, true)) class="mt-1 rounded border-slate-300 text-emerald-600 shadow-sm focus:ring-emerald-500">
-                                <span><span class="font-medium text-slate-900">{{ $sig->nome }}</span><br><span class="text-xs text-slate-500">{{ $sig->cargo }}</span></span>
-                            </label>
-                        @empty
-                            <p class="text-sm text-slate-500 m-0 col-span-full py-4 text-center">Nenhuma assinatura cadastrada.</p>
-                        @endforelse
-                    </div>
-                    <p id="event-signatures-error" class="hidden m-0 text-sm text-red-800">Selecione pelo menos uma assinatura antes de salvar.</p>
-                    <button type="submit" class="dash-btn-secondary inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold" @disabled($signatures->isEmpty())>Salvar assinaturas do evento</button>
-                    @if($signatures->isEmpty())
-                        <p class="m-0 text-sm text-amber-900">Cadastre uma assinatura antes de salvar.</p>
-                    @endif
-                </form>
-            </div>
-        </div>
-    </section>
+    @include('events.certificates.partials.modelo')
 
     {{-- 2 --}}
     <section id="cert-presenca-geral" class="dash-card scroll-mt-6 overflow-hidden rounded-2xl">
@@ -206,9 +95,17 @@
             </div>
             <p class="text-sm text-slate-600 m-0">Carga horária do certificado: <strong>{{ $event->certificate_total_hours !== null ? rtrim(rtrim((string) $event->certificate_total_hours, '0'), '.').' h' : 'não informada' }}</strong>. Altere na edição do evento.</p>
             <div class="rounded-xl border border-slate-200/70 bg-white p-4 sm:p-5 shadow-sm">
-                <form action="{{ route('events.certificates.presence', $event) }}" method="POST" class="space-y-4">
+                <form id="event-presence-form" action="{{ route('events.certificates.presence', $event) }}" method="POST" class="space-y-4">
                     @csrf
-                    <p class="text-xs font-medium text-slate-600 m-0">Lista de participantes (rolável em eventos com muitas inscrições)</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-xs font-medium text-slate-600 m-0">Lista de participantes (rolável em eventos com muitas inscrições)</p>
+                        @if($participantUsers->isNotEmpty())
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" class="dash-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold" data-presence-toggle="all">Marcar todos</button>
+                                <button type="button" class="dash-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold" data-presence-toggle="none">Desmarcar todos</button>
+                            </div>
+                        @endif
+                    </div>
                     <div class="max-h-[min(32rem,58svh)] overflow-y-auto overscroll-y-contain rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50/50 to-white divide-y divide-slate-100/80 shadow-inner ring-1 ring-slate-100/60">
                         @if($participantUsers->isEmpty())
                             <p class="text-sm text-slate-500 m-0 px-3 py-6 text-center">Nenhum participante inscrito.</p>
@@ -268,7 +165,7 @@
                             <ul class="dash-text text-sm m-0 mt-3 pl-4 list-[square] space-y-1.5 leading-relaxed">
                                 <li><strong>Título do trabalho</strong> (uma linha) é <strong>obrigatório</strong> quando a situação for <strong>Apresentado</strong>, no formato habitual de trabalho ou artigo científico.</li>
                                 <li><strong>Presença:</strong> <strong>Apresentado</strong> ou <strong>Ausente</strong>. Só as apresentações confirmadas entram na emissão em lote.</li>
-                                <li><strong>Carga horária</strong> no PDF (padrão 2 h em branco).</li>
+                                <li>O certificado de apresentação fica sem carga horária.</li>
                                 <li><strong>Ausente</strong> apenas registra motivo, sem certificado.</li>
                             </ul>
                             <p class="text-sm m-0 mt-3">
@@ -327,31 +224,24 @@
                                             @endphp
                                             <input id="cert-title-{{ $w->id }}" type="text" name="rows[{{ $idx }}][certificate_presentation_title]" value="{{ $__titleOld }}" maxlength="1200" autocomplete="off" spellcheck="true" placeholder="Ex.: Educação intercultural e tecnologias educacionais nos cursos da área pedagógica" class="certificate-title-upper-input dash-field block w-full min-h-[2.75rem] rounded-xl px-3.5 py-2.5 text-sm">
                                         </div>
-                                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-                                            <div class="space-y-1.5 sm:col-span-4 md:col-span-3">
-                                                <label for="cert-ch-{{ $w->id }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Carga horária (h)</label>
-                                                <input id="cert-ch-{{ $w->id }}" type="number" step="0.5" min="0" name="rows[{{ $idx }}][certificate_presentation_hours]" value="{{ old('rows.'.$idx.'.certificate_presentation_hours', $w->certificate_presentation_hours) }}" placeholder="ex.: 2" inputmode="decimal" class="dash-field block w-full min-h-[2.75rem] rounded-xl px-3 py-2.5 text-sm">
-                                                <p class="text-[11px] text-slate-500 m-0">Padrão 2 h se vazio.</p>
-                                            </div>
-                                            <div class="space-y-1.5 min-w-0 sm:col-span-8 md:col-span-9">
-                                                <label for="cert-pres-{{ $w->id }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Presença na apresentação</label>
-                                                <select id="cert-pres-{{ $w->id }}" name="rows[{{ $idx }}][attendance_status]" class="dash-field block w-full min-h-[2.75rem] rounded-xl px-3 py-2.5 text-sm">
-                                                    <option value="{{ WorkPresentation::ATTENDANCE_APRESENTADO }}" @selected($__att === WorkPresentation::ATTENDANCE_APRESENTADO)>Apresentado</option>
-                                                    <option value="{{ WorkPresentation::ATTENDANCE_AUSENTE }}" @selected($__att === WorkPresentation::ATTENDANCE_AUSENTE)>Ausente</option>
-                                                </select>
-                                            </div>
+                                        <div class="space-y-1.5 min-w-0">
+                                            <label for="cert-pres-{{ $w->id }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Presença na apresentação</label>
+                                            <select id="cert-pres-{{ $w->id }}" name="rows[{{ $idx }}][attendance_status]" class="dash-field block w-full min-h-[2.75rem] rounded-xl px-3 py-2.5 text-sm">
+                                                <option value="{{ WorkPresentation::ATTENDANCE_APRESENTADO }}" @selected($__att === WorkPresentation::ATTENDANCE_APRESENTADO)>Apresentado</option>
+                                                <option value="{{ WorkPresentation::ATTENDANCE_AUSENTE }}" @selected($__att === WorkPresentation::ATTENDANCE_AUSENTE)>Ausente</option>
+                                            </select>
                                         </div>
                                     </div>
                                 </article>
                             @endforeach
                         </div>
-                        <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Salvar presença e CH dos trabalhos</button>
+                        <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Salvar presença dos trabalhos</button>
                     </form>
                 @endif
 
                 <div class="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-4 sm:px-5 space-y-2">
                     @if(blank($presentationsBatchBlock))
-                        <form action="{{ route('events.certificates.generate.presentations', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-swal-title="Gerar em lote: apresentação de trabalhos" data-swal-text="Confirma a geração em lote dos certificados de apresentação? Inclui trabalhos marcados como Apresentado e elegíveis: emite certificados novos ou atualiza o PDF quando os dados salvos tiverem mudado.">
+                        <form action="{{ route('events.certificates.generate.presentations', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-swal-title="Gerar em lote: apresentação de trabalhos" data-swal-text="Confirma a geração em lote dos certificados de apresentação? Inclui trabalhos marcados como Apresentado e também os coautores, com o mesmo texto e todos os autores. Emite certificados novos ou atualiza o PDF quando os dados salvos tiverem mudado.">
                             @csrf
                             <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Gerar certificados de apresentação</button>
                         </form>
@@ -435,6 +325,54 @@
             </div>
         </div>
     </section>
+
+    <section id="cert-funcoes" class="dash-card scroll-mt-6 overflow-hidden rounded-2xl">
+        <div class="dash-accent" aria-hidden="true"></div>
+        <div class="p-6 sm:p-7 space-y-5">
+            <div class="flex flex-wrap items-start gap-4">
+                <span class="dash-avatar inline-flex h-11 min-w-[2.75rem] shrink-0 items-center justify-center rounded-xl text-sm font-bold">{{ $event->acceptsSubmissions() ? '5' : '4' }}</span>
+                <div class="min-w-0 flex-1">
+                    <h2 class="dash-title text-lg font-bold tracking-tight m-0">Avaliador, convidado e organização</h2>
+                    <p class="text-sm text-slate-600 m-0 mt-2 leading-relaxed">Quem enviou parecer, cada convidado da lista e cada organizador recebe certificado. A carga horária de cada um fica na <a href="/events/edit/{{ $event->id }}" class="dash-link font-semibold no-underline">edição do evento</a>, junto com a carga de participação. Depois de salvar lá, use <strong>Gerar</strong>.</p>
+                </div>
+            </div>
+            @if($optionalCertificateBlock)
+                <span class="text-sm text-amber-950 bg-amber-50 border border-amber-200/90 rounded-xl px-4 py-3 inline-block max-w-xl shadow-sm">{{ $optionalCertificateBlock }}</span>
+            @endif
+            <div class="grid md:grid-cols-3 gap-4">
+                @foreach ([
+                    'reviewers' => ['Avaliador', 'Quem enviou parecer recebe o certificado, inclusive o coordenador que avaliou os trabalhos.', $optionalEligible['reviewers'], $optionalIssued['reviewers'], $event->certificate_reviewer_hours, 'events.certificates.generate.reviewers', 'Gerar certificados de avaliador', 'Gerar o certificado de avaliador deste evento.', 'Informe a carga horária do certificado de avaliador na edição do evento.'],
+                    'guests' => ['Convidado', 'Cada convidado da lista recebe certificado, em qualquer função.', $optionalEligible['guests'], $optionalIssued['guests'], $event->certificate_guest_hours, 'events.certificates.generate.guests', 'Gerar certificados de convidado', 'Gerar o certificado de convidado deste evento.', 'Informe a carga horária do certificado de convidado na edição do evento.'],
+                    'organization' => ['Organização', 'Cada organizador deste evento recebe certificado.', $optionalEligible['organization'], $optionalIssued['organization'], $event->certificate_organization_hours, 'events.certificates.generate.organization', 'Gerar certificados de organização', 'Gerar o certificado de organização deste evento.', 'Informe a carga horária do certificado de organização na edição do evento.'],
+                ] as $key => [$label, $help, $eligible, $issued, $hours, $generateRoute, $buttonLabel, $swalText, $missingHours])
+                    @php
+                        $hoursLabel = ($hours !== null && $hours !== '' && is_numeric($hours))
+                            ? rtrim(rtrim(number_format((float) $hours, 2, '.', ''), '0'), '.').' h'
+                            : null;
+                    @endphp
+                    <article class="flex h-full flex-col gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                        <div class="min-w-0">
+                            <span class="block font-semibold text-slate-900">{{ $label }}</span>
+                            <span class="block text-sm text-slate-600 mt-1 leading-relaxed">{{ $help }}</span>
+                        </div>
+                        <p class="m-0 flex flex-wrap gap-2">
+                            <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">Elegíveis: {{ $eligible }}</span>
+                            <span class="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700">Emitidos: {{ $issued }}</span>
+                        </p>
+                        <p class="m-0 text-sm text-slate-600">Carga horária: <strong>{{ $hoursLabel ?? 'não informada' }}</strong></p>
+                        @if($hoursLabel && ! $optionalCertificateBlock)
+                            <form action="{{ route($generateRoute, $event) }}" method="POST" class="mt-auto cert-batch-swal-confirm" data-swal-title="{{ $buttonLabel }}" data-swal-text="{{ $swalText }}">
+                                @csrf
+                                <button type="submit" class="dash-btn inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold">{{ $buttonLabel }}</button>
+                            </form>
+                        @elseif(! $hoursLabel)
+                            <span class="mt-auto text-sm text-amber-950 bg-amber-50 border border-amber-200/90 rounded-xl px-4 py-3 inline-block">{{ $missingHours }}</span>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+        </div>
+    </section>
 </div>
 </div>
 @endsection
@@ -459,21 +397,15 @@ document.addEventListener('DOMContentLoaded', function () {
         applyUpper();
     });
 
-    var signaturesForm = document.getElementById('event-signatures-form');
-    if (signaturesForm) {
-        signaturesForm.addEventListener('submit', function (e) {
-            var picked = signaturesForm.querySelector('input[name="assinatura_ids[]"]:checked');
-            var error = document.getElementById('event-signatures-error');
-            if (picked) {
-                if (error) {
-                    error.classList.add('hidden');
-                }
-                return;
-            }
-            e.preventDefault();
-            if (error) {
-                error.classList.remove('hidden');
-            }
+    var presenceForm = document.getElementById('event-presence-form');
+    if (presenceForm) {
+        presenceForm.querySelectorAll('[data-presence-toggle]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var check = button.getAttribute('data-presence-toggle') === 'all';
+                presenceForm.querySelectorAll('input[type="checkbox"]').forEach(function (input) {
+                    input.checked = check;
+                });
+            });
         });
     }
 

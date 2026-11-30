@@ -14,7 +14,6 @@ use App\Http\Controllers\MyCertificatesController;
 use App\Http\Controllers\PostEvaluationController;
 use App\Http\Controllers\PresentationController;
 use App\Http\Controllers\ReviewController;
-use App\Http\Controllers\SignatureController;
 use App\Http\Controllers\WorkController;
 use Illuminate\Support\Facades\Route;
 
@@ -170,13 +169,6 @@ Route::middleware('auth')->group(function () {
         ->name('certificates.download');
 });
 
-Route::middleware(['auth'])->group(function () {
-    Route::get('/assinaturas', [SignatureController::class, 'index'])->name('signatures.index');
-    Route::post('/assinaturas', [SignatureController::class, 'store'])->name('signatures.store');
-    Route::delete('/assinaturas/{signature}', [SignatureController::class, 'destroy'])->name('signatures.destroy');
-    Route::get('/assinaturas/{signature}/imagem', [SignatureController::class, 'showImage'])->name('signatures.image');
-});
-
 Route::middleware(['auth', 'managesEvent'])->group(function () {
     Route::get('/events/{event}/pesquisa/resultado', [EventSatisfactionController::class, 'results'])->name('events.satisfaction.results');
     Route::post('/events/{event}/pesquisa/convite', [EventSatisfactionController::class, 'invite'])->name('events.satisfaction.invite');
@@ -184,7 +176,9 @@ Route::middleware(['auth', 'managesEvent'])->group(function () {
     Route::post('/events/{event}/certificates/meta', [EventCertificateController::class, 'updateCertificateMeta'])->name('events.certificates.meta');
     Route::post('/events/{event}/certificates/presence', [EventCertificateController::class, 'updateEventPresence'])->name('events.certificates.presence');
     Route::post('/events/{event}/certificates/presentation-rows', [EventCertificateController::class, 'updatePresentationCertificateRows'])->name('events.certificates.presentation-rows');
-    Route::post('/events/{event}/certificates/signatures', [EventCertificateController::class, 'syncSignatures'])->name('events.certificates.signatures');
+    Route::post('/events/{event}/certificates/template', [EventCertificateController::class, 'storeTemplate'])->name('events.certificates.template.store');
+    Route::get('/events/{event}/certificates/template', [EventCertificateController::class, 'showTemplate'])->name('events.certificates.template.show');
+    Route::post('/events/{event}/certificates/canvas', [EventCertificateController::class, 'updateCanvas'])->name('events.certificates.canvas');
     Route::post('/events/{event}/certificates/generate/participation', [EventCertificateController::class, 'generateParticipation'])->name('events.certificates.generate.participation');
     Route::post('/events/{event}/certificates/generate/presentations', [EventCertificateController::class, 'generatePresentations'])->name('events.certificates.generate.presentations');
     Route::post('/events/{event}/certificates/optional', [EventCertificateController::class, 'updateOptionalCertificates'])->name('events.certificates.optional');

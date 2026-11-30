@@ -6,6 +6,8 @@ use App\Models\Activity;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\User;
+use App\Models\Work;
+use App\Services\CertificateCanvas;
 use App\Services\CertificateDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -55,7 +57,7 @@ class CertificateDocumentTest extends TestCase
         $studentCertificate = $this->makeCertificate($student, $event, 'CERTALUNO123456');
         $externalCertificate = $this->makeCertificate($external, $event, 'CERTEXTERNO1234');
 
-        $html = view('certificates.pdf.participacao', array_merge([
+        $fields = array_merge([
             'recipientName' => $student->name,
             'eventTitle' => $event->title,
             'organizer' => 'Coordenação',
@@ -63,19 +65,22 @@ class CertificateDocumentTest extends TestCase
             'hours' => '8',
             'issuedDate' => '03/11/2026',
             'validationCode' => $studentCertificate->codigo_validacao,
-            'signatures' => [],
-        ], CertificateDocument::pdfFields($student, $event, $studentCertificate->codigo_validacao, Certificate::TYPE_PARTICIPATION)))->render();
+        ], CertificateDocument::pdfFields($student, $event, $studentCertificate->codigo_validacao, Certificate::TYPE_PARTICIPATION));
+        $html = view('certificates.pdf.canvas', [
+            'bodyHtml' => CertificateCanvas::renderText(CertificateCanvas::defaultPlain(Certificate::TYPE_PARTICIPATION), CertificateCanvas::varsFrom($fields)),
+            'templateDataUri' => 'data:image/jpeg;base64,iVBORw0KGgo=',
+            'layout' => CertificateCanvas::defaultLayout(),
+            'qrDataUri' => $fields['qrDataUri'],
+        ])->render();
 
         $this->assertStringContainsString('05/05/2026 08:00 até 08/05/2026 21:00', $html);
         $this->assertStringContainsString('Belém', $html);
         $this->assertStringContainsString('Presencial', $html);
         $this->assertStringContainsString('123456789012', $html);
         $this->assertStringContainsString('Presença no evento registrada', $html);
-        $this->assertStringContainsString('PARTICIPAÇÃO', $html);
         $this->assertStringContainsString('data:image/png;base64', $html);
         $this->assertStringContainsString('data:image/jpeg;base64', $html);
-        $this->assertFileExists(resource_path('certificates/template.jpg'));
-        $this->assertFileDoesNotExist(public_path('certificates/template.jpg'));
+        $this->assertFileDoesNotExist(resource_path('certificates/template.jpg'));
 
         $this->get(route('certificates.verify', ['codigo' => $studentCertificate->codigo_validacao]))
             ->assertOk()
@@ -94,46 +99,19 @@ class CertificateDocumentTest extends TestCase
             ->assertDontSee('Matrícula:');
     }
 
-    public function test_all_certificate_views_print_on_the_same_template(): void
+    public function test_certificate_canvas_prints_the_uploaded_template_without_a_signature_block(): void
     {
-        $shared = [
-            'period' => '05/05/2026',
-            'activityPeriod' => '06/05/2026, 10:00 às 12:00',
-            'place' => 'Belém/PA',
-            'modality' => 'Presencial',
-            'matricula' => '123456789012',
-            'presence' => 'Presença no evento registrada',
-            'validationUrl' => 'https://example.test/certificado/ABC',
-            'qrDataUri' => '',
-            'validationCode' => 'ABC123',
-            'issuedDate' => '26/11/2026',
-            'institution' => 'IFPA Campus Belém',
-            'signatures' => [
-                ['nome' => 'Maria Souza', 'cargo' => 'Coordenadora', 'src' => null],
-            ],
-            'hours' => '8',
-            'recipientName' => 'Ana Discente',
-            'eventTitle' => 'Semana de Tecnologia',
-            'organizer' => 'Coordenação',
-            'activityTitle' => 'Oficina de PHP',
-            'activityTypeLabel' => 'oficina',
-            'workTitle' => 'Um título de trabalho',
-            'publicationKind' => 'anais',
-            'title' => 'Certificado de convidado',
-            'bodyHtml' => 'Certificamos que <strong>Ana Discente</strong> participou como convidada.',
-        ];
+        $html = view('certificates.pdf.canvas', [
+            'bodyHtml' => 'Certificamos que <strong>Ana Discente</strong> participou.',
+            'templateDataUri' => 'data:image/jpeg;base64,iVBORw0KGgo=',
+            'layout' => CertificateCanvas::defaultLayout(),
+            'qrDataUri' => 'data:image/png;base64,iVBORw0KGgo=',
+        ])->render();
 
-        foreach ([
-            'certificates.pdf.participacao',
-            'certificates.pdf.atividade',
-            'certificates.pdf.apresentacao',
-            'certificates.pdf.publicacao',
-            'certificates.pdf.opcional',
-        ] as $view) {
-            $html = view($view, $shared)->render();
-            $this->assertStringContainsString('data:image/jpeg;base64', $html, $view);
-            $this->assertStringContainsString('Maria Souza', $html, $view);
-        }
+        $this->assertStringContainsString('data:image/jpeg;base64', $html);
+        $this->assertStringContainsString('Ana Discente', $html);
+        $this->assertStringNotContainsString('Maria Souza', $html);
+        $this->assertStringNotContainsString('sign-block', $html);
     }
 
     public function test_activity_sheet_includes_the_activity_period_and_room(): void
@@ -174,6 +152,57 @@ class CertificateDocumentTest extends TestCase
             ->assertSee('Oficina de PHP')
             ->assertSee('06/05/2026, 10:00 às 12:00')
             ->assertSee('Laboratório 2');
+    }
+
+    public function test_presentation_certificate_omits_workload_hours(): void
+    {
+        $event = $this->makeEvent(['accepts_submissions' => true]);
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT, 'name' => 'Ana Discente']);
+        $work = Work::create([
+            'event_id' => $event->id,
+            'submitter_user_id' => $author->id,
+            'title' => 'Trabalho apresentado',
+            'abstract' => null,
+            'work_type' => Work::TYPE_RESUMO_SIMPLES,
+            'file_path' => 'arquivo.pdf',
+            'status' => Work::STATUS_PRESENTED,
+            'certificate_presentation_title' => 'Titulo no certificado',
+            'certificate_presentation_hours' => 2,
+        ]);
+        $certificate = Certificate::create([
+            'user_id' => $author->id,
+            'tipo' => Certificate::TYPE_PRESENTATION,
+            'event_id' => $event->id,
+            'work_id' => $work->id,
+            'arquivo_pdf' => 'certificates/1/apresentacao.pdf',
+            'codigo_validacao' => 'CERTAPRESENTACAO',
+            'data_emissao' => now(),
+        ]);
+
+        $fields = [
+            'recipientName' => $author->name,
+            'eventTitle' => $event->title,
+            'institution' => 'IFPA Campus Belém',
+            'hours' => '2',
+            'workTitle' => $work->displayTitleForPresentationCertificate(),
+            'issuedDate' => '29/11/2026',
+            'validationCode' => $certificate->codigo_validacao,
+        ] + CertificateDocument::pdfFields($author, $event, $certificate->codigo_validacao, Certificate::TYPE_PRESENTATION);
+        $html = view('certificates.pdf.canvas', [
+            'bodyHtml' => CertificateCanvas::renderText(CertificateCanvas::defaultPlain(Certificate::TYPE_PRESENTATION), CertificateCanvas::varsFrom($fields)),
+            'templateDataUri' => 'data:image/jpeg;base64,iVBORw0KGgo=',
+            'layout' => CertificateCanvas::defaultLayout(),
+            'qrDataUri' => $fields['qrDataUri'],
+        ])->render();
+
+        $this->assertStringNotContainsString('carga horária', mb_strtolower($html));
+        $this->assertStringNotContainsString('hora(s)', $html);
+        $this->assertSame('-', CertificateDocument::hours($certificate));
+
+        $this->get(route('certificates.verify', ['codigo' => $certificate->codigo_validacao]))
+            ->assertOk()
+            ->assertSee('Ana Discente')
+            ->assertDontSee('Carga horária:');
     }
 
     private function makeEvent(array $overrides = []): Event

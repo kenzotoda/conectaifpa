@@ -7,12 +7,14 @@ use App\Models\ActivityPresence;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\EventPresence;
-use App\Models\Signature;
 use App\Models\User;
 use App\Models\Work;
 use App\Models\WorkAuthor;
 use App\Models\WorkPresentation;
+use App\Services\CertificateCanvas;
+use App\Services\CertificateDocument;
 use App\Services\CertificateIssuer;
+use App\Services\CertificateTemplateStore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -54,12 +56,15 @@ class EventCertificateController extends Controller
 
         $presentationWorks = $this->presentationWorksForCertificates($event);
 
-        $event->loadMissing('certificateSignatures');
-        $attachedSignatureIds = $event->certificateSignatures->pluck('id')->all();
-
-        $signatures = Signature::query()->orderBy('nome')->get();
-
         $participantUsers = $event->participantUsers()->get();
+        $texts = CertificateCanvas::texts($event);
+        $defaults = [];
+        foreach (array_keys(CertificateCanvas::types()) as $tipo) {
+            $defaults[$tipo] = CertificateCanvas::defaultPlain($tipo);
+            if ($texts[$tipo] === '') {
+                $texts[$tipo] = $defaults[$tipo];
+            }
+        }
 
         return view('events.certificates.index', [
             'event' => $event,
@@ -71,9 +76,32 @@ class EventCertificateController extends Controller
                 'activity' => $certActivity,
                 'presentation' => $certPresentation,
             ],
-            'signatures' => $signatures,
-            'attachedSignatureIds' => $attachedSignatureIds,
             'presentationWorks' => $presentationWorks,
+            'certificateTypes' => CertificateCanvas::types(),
+            'certificateTags' => CertificateCanvas::tags(),
+            'certificateTexts' => $texts,
+            'certificateDefaults' => $defaults,
+            'certificateLayout' => CertificateCanvas::layout($event),
+            'certificateSample' => [
+                'nome' => 'Maria Silva',
+                'evento' => (string) $event->title,
+                'carga_horaria' => $event->certificate_total_hours !== null ? (string) $event->certificate_total_hours : '20',
+                'trabalho' => 'Título do trabalho',
+                'atividade' => 'Oficina de exemplo',
+                'tipo_atividade' => 'oficina',
+                'funcao' => 'Avaliador',
+                'organizacao' => $event->certificateOrganizerDisplay(),
+                'instituicao' => $event->certificateInstitutionDisplay(),
+                'periodo' => CertificateDocument::period($event),
+                'periodo_atividade' => '06/05/2026, 10:00 às 12:00',
+                'local' => CertificateDocument::place($event),
+                'modalidade' => CertificateDocument::modality($event),
+                'presenca' => 'Presença no evento registrada',
+                'matricula' => '2024001234',
+                'data' => now()->format('d/m/Y'),
+                'codigo' => 'EXEMPLO123456',
+            ],
+            'certificateSampleQr' => CertificateDocument::qrDataUri(CertificateDocument::validationUrl('EXEMPLO123456')),
             'globalCertificatesBlockMessage' => $this->globalCertificateBlockedMessage($event),
             'participationBatchBlock' => $this->participationBatchReadyMessage($event),
             'presentationsBatchBlock' => $event->acceptsSubmissions()
@@ -98,7 +126,7 @@ class EventCertificateController extends Controller
     }
 
     /**
-     * Presença na apresentação (por trabalho) e carga horária do certificado de apresentação, em lote nesta tela.
+     * Presença na apresentação (por trabalho), em lote nesta tela.
      */
     public function updatePresentationCertificateRows(Request $request, Event $event)
     {
@@ -115,7 +143,6 @@ class EventCertificateController extends Controller
                 WorkPresentation::ATTENDANCE_APRESENTADO,
                 WorkPresentation::ATTENDANCE_AUSENTE,
             ])],
-            'rows.*.certificate_presentation_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'rows.*.certificate_presentation_title' => ['nullable', 'string', 'max:1200'],
         ]);
 
@@ -161,13 +188,6 @@ class EventCertificateController extends Controller
                 $work->status = Work::STATUS_ABSENT;
             }
 
-            $hoursRaw = $row['certificate_presentation_hours'] ?? null;
-            if ($hoursRaw === '' || $hoursRaw === null) {
-                $work->certificate_presentation_hours = null;
-            } else {
-                $work->certificate_presentation_hours = $hoursRaw;
-            }
-
             $work->certificate_presentation_title = $this->normalizePresentationTitleSingleLine(
                 (string) ($row['certificate_presentation_title'] ?? '')
             );
@@ -179,7 +199,7 @@ class EventCertificateController extends Controller
 
         return back()->with([
             'msg' => $updated > 0
-                ? "Gravado com sucesso. {$updated} trabalho(s) atualizado(s): título, presença e CH."
+                ? "Gravado com sucesso. {$updated} trabalho(s) atualizado(s): título e presença."
                 : 'Nenhum cartão foi atualizado. Confira se o status da submissão permite edição ou se os dados já estavam iguais.',
             'saved_ok' => $updated > 0,
         ]);
@@ -301,28 +321,92 @@ class EventCertificateController extends Controller
         ]);
     }
 
-    public function syncSignatures(Request $request, Event $event)
+    public function storeTemplate(Request $request, Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        $request->validate([
+            'template' => ['required', 'file', 'max:40960'],
+        ], [
+            'template.required' => 'Escolha o arquivo do modelo.',
+            'template.max' => 'O modelo pode ter no máximo 40 MB.',
+        ]);
+
+        $upload = $request->file('template');
+        $extension = strtolower((string) $upload?->getClientOriginalExtension());
+        if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
+            throw ValidationException::withMessages([
+                'template' => 'Envie o modelo em PDF, JPG ou PNG.',
+            ]);
+        }
+
+        try {
+            app(CertificateTemplateStore::class)->store($event, $request->file('template'));
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'template' => $exception->getMessage(),
+            ]);
+        }
+
+        $event->refresh();
+        $width = (int) $event->certificate_template_width;
+        $height = (int) $event->certificate_template_height;
+
+        return back()->with([
+            'msg' => 'Modelo gravado em '.$width.' × '.$height.' pixels. O recomendado para impressão nítida é 1754 × 1240, em paisagem.',
+            'saved_ok' => true,
+        ]);
+    }
+
+    public function showTemplate(Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        $file = app(CertificateTemplateStore::class)->read($event);
+        if ($file === null) {
+            abort(404);
+        }
+
+        return response($file['binary'], 200, [
+            'Content-Type' => $file['mime'],
+            'Cache-Control' => 'private, max-age=60',
+        ]);
+    }
+
+    public function updateCanvas(Request $request, Event $event)
     {
         $this->authorizeCoordinator($event);
 
         $data = $request->validate([
-            'assinatura_ids' => ['required', 'array', 'min:1'],
-            'assinatura_ids.*' => ['integer', Rule::exists('assinaturas', 'id')],
-        ], [
-            'assinatura_ids.required' => 'Selecione pelo menos uma assinatura antes de salvar.',
-            'assinatura_ids.min' => 'Selecione pelo menos uma assinatura antes de salvar.',
+            'texts' => ['required', 'string'],
+            'layout' => ['required', 'string'],
         ]);
 
-        $ordered = array_values(array_unique(array_map('intval', $data['assinatura_ids'] ?? [])));
-        $sync = [];
-        foreach ($ordered as $index => $signatureId) {
-            $sync[$signatureId] = ['sort_order' => $index];
+        $texts = json_decode($data['texts'], true);
+        $layout = json_decode($data['layout'], true);
+        if (! is_array($texts) || ! is_array($layout)) {
+            throw ValidationException::withMessages([
+                'texts' => 'Não foi possível ler os textos do certificado.',
+            ]);
         }
 
-        $event->certificateSignatures()->sync($sync);
+        $clean = [];
+        foreach (array_keys(CertificateCanvas::types()) as $tipo) {
+            $value = trim((string) ($texts[$tipo] ?? ''));
+            if (mb_strlen($value) > 4000) {
+                throw ValidationException::withMessages([
+                    'texts' => 'O texto de um dos certificados passou de 4000 caracteres.',
+                ]);
+            }
+            $clean[$tipo] = $value;
+        }
+
+        $event->certificate_texts = $clean;
+        $event->certificate_layout = CertificateCanvas::normalizeLayout($layout);
+        $event->save();
 
         return back()->with([
-            'msg' => 'Gravado com sucesso. Assinaturas marcadas neste evento.',
+            'msg' => 'Textos, aparência e posições do certificado gravados.',
             'saved_ok' => true,
         ]);
     }
@@ -379,10 +463,11 @@ class EventCertificateController extends Controller
             return $this->redirectWhenBatchBlocked($event, $msg);
         }
 
-        $count = $this->certificateIssuer->batchPresentations($event);
+        $count = $this->certificateIssuer->batchPresentations($event)
+            + $this->certificateIssuer->batchCoauthors($event);
 
         return back()->with('msg', $count > 0
-            ? "Geração em lote (apresentação): {$count} certificado(s) emitido(s) ou PDF atualizado(s)."
+            ? "Geração em lote (apresentação): {$count} certificado(s) emitido(s) ou PDF atualizado(s), incluindo os coautores com o mesmo texto."
             : 'Geração em lote (apresentação): nada a emitir ou atualizar. Verifique trabalhos «Apresentado», dados salvos na lista ou se o conteúdo já coincide com o certificado emitido.');
     }
 
@@ -391,10 +476,6 @@ class EventCertificateController extends Controller
         $this->authorizeCoordinator($event);
 
         $data = $request->validate([
-            'certificate_reviewer_enabled' => ['required', 'boolean'],
-            'certificate_guest_enabled' => ['required', 'boolean'],
-            'certificate_organization_enabled' => ['required', 'boolean'],
-            'certificate_coauthor_enabled' => ['required', 'boolean'],
             'certificate_reviewer_hours' => ['required', 'numeric', 'min:0.5', 'max:99999'],
             'certificate_guest_hours' => ['required', 'numeric', 'min:0.5', 'max:99999'],
             'certificate_organization_hours' => ['required', 'numeric', 'min:0.5', 'max:99999'],
@@ -411,7 +492,7 @@ class EventCertificateController extends Controller
         $event->save();
 
         return back()->with([
-            'msg' => 'Gravado com sucesso. Certificados opcionais deste evento.',
+            'msg' => 'Gravado com sucesso. Cargas horárias de avaliador, convidado e organização.',
             'saved_ok' => true,
         ]);
     }
@@ -419,12 +500,11 @@ class EventCertificateController extends Controller
     public function generateReviewers(Event $event)
     {
         if ($event->certificate_reviewer_hours === null) {
-            return back()->with('msg', 'Informe a carga horária do certificado de avaliador e salve antes de gerar.');
+            return back()->with('msg', 'Informe a carga horária do certificado de avaliador na edição do evento.');
         }
 
         return $this->generateOptional(
             $event,
-            (bool) $event->certificate_reviewer_enabled,
             'avaliador',
             fn () => $this->certificateIssuer->batchReviewers($event)
         );
@@ -433,12 +513,11 @@ class EventCertificateController extends Controller
     public function generateGuests(Event $event)
     {
         if ($event->certificate_guest_hours === null) {
-            return back()->with('msg', 'Informe a carga horária do certificado de convidado e salve antes de gerar.');
+            return back()->with('msg', 'Informe a carga horária do certificado de convidado na edição do evento.');
         }
 
         return $this->generateOptional(
             $event,
-            (bool) $event->certificate_guest_enabled,
             'convidado',
             fn () => $this->certificateIssuer->batchGuests($event)
         );
@@ -447,12 +526,11 @@ class EventCertificateController extends Controller
     public function generateOrganization(Event $event)
     {
         if ($event->certificate_organization_hours === null) {
-            return back()->with('msg', 'Informe a carga horária do certificado de organização e salve antes de gerar.');
+            return back()->with('msg', 'Informe a carga horária do certificado de organização na edição do evento.');
         }
 
         return $this->generateOptional(
             $event,
-            (bool) $event->certificate_organization_enabled,
             'organização',
             fn () => $this->certificateIssuer->batchOrganization($event)
         );
@@ -462,7 +540,6 @@ class EventCertificateController extends Controller
     {
         return $this->generateOptional(
             $event,
-            (bool) $event->certificate_coauthor_enabled,
             'coautor',
             fn () => $this->certificateIssuer->batchCoauthors($event)
         );
@@ -574,13 +651,9 @@ class EventCertificateController extends Controller
         return null;
     }
 
-    private function generateOptional(Event $event, bool $enabled, string $label, callable $batch)
+    private function generateOptional(Event $event, string $label, callable $batch)
     {
         $this->authorizeCoordinator($event);
-
-        if (! $enabled) {
-            return back()->with('msg', 'Ligue o certificado de '.$label.' e salve antes de gerar.');
-        }
 
         if ($msg = $this->optionalCertificateReadyMessage($event)) {
             return $this->redirectWhenBatchBlocked($event, $msg);
@@ -670,10 +743,8 @@ class EventCertificateController extends Controller
     /** Requisito comum antes de gerar qualquer tipo de certificado deste evento. */
     private function globalCertificateBlockedMessage(Event $event): ?string
     {
-        $event->loadMissing('certificateSignatures');
-
-        if ($event->certificateSignatures->isEmpty()) {
-            return 'Selecione e salve pelo menos uma assinatura aplicada ao evento antes de gerar qualquer certificado.';
+        if (! filled($event->certificate_template_path)) {
+            return 'Envie o modelo visual do certificado (PDF, JPG ou PNG, já com assinaturas, logos e imagens) antes de gerar qualquer certificado.';
         }
 
         return null;
@@ -713,7 +784,7 @@ class EventCertificateController extends Controller
 
             if ($status === WorkPresentation::ATTENDANCE_APRESENTADO) {
                 if (trim((string) ($work->certificate_presentation_title ?? '')) === '') {
-                    return 'Para cada trabalho como «Apresentado», preencha o título no certificado e clique em «Salvar presença e CH dos trabalhos» antes de gerar.';
+                    return 'Para cada trabalho como «Apresentado», preencha o título no certificado e clique em «Salvar presença dos trabalhos» antes de gerar.';
                 }
 
                 $presenterId = $this->presentationMainPresenterUserId($work);

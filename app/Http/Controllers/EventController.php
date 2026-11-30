@@ -193,6 +193,9 @@ class EventController extends Controller
             'coordinator_name' => [$request->exists('organizers') ? 'nullable' : 'required', 'string', 'max:255'],
             'coordinator_email' => 'required|email|max:255',
             'certificate_total_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_reviewer_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_guest_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_organization_hours' => 'nullable|numeric|min:0|max:99999',
             'organizers' => [
                 'nullable',
                 'array',
@@ -542,6 +545,9 @@ class EventController extends Controller
                 'organizers.*.email',
                 'coordinator_email',
                 'certificate_total_hours',
+                'certificate_reviewer_hours',
+                'certificate_guest_hours',
+                'certificate_organization_hours',
                 'datetime_registration',
                 'submission_deadline_at',
                 'review_deadline_at',
@@ -787,9 +793,7 @@ class EventController extends Controller
         $event->location_details = Event::FIXED_LOCATION_DETAILS;
 
         $this->applyOrganizationContact($event, $request);
-        if ($request->exists('certificate_total_hours')) {
-            $event->certificate_total_hours = $this->nullableHours($request->input('certificate_total_hours'));
-        }
+        $this->applyCertificateHours($event, $request);
 
         $event->datetime_registration = $request->datetime_registration ?? null;
         $event->submission_deadline_at = $request->submission_deadline_at ?? null;
@@ -1087,6 +1091,9 @@ class EventController extends Controller
             'coordinator_name' => [$request->exists('organizers') ? 'nullable' : 'required', 'string', 'max:255'],
             'coordinator_email' => 'required|email|max:255',
             'certificate_total_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_reviewer_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_guest_hours' => 'nullable|numeric|min:0|max:99999',
+            'certificate_organization_hours' => 'nullable|numeric|min:0|max:99999',
             'organizers' => [
                 'nullable',
                 'array',
@@ -1500,9 +1507,7 @@ class EventController extends Controller
         $event->address = Event::FIXED_ADDRESS;
         $event->location_details = Event::FIXED_LOCATION_DETAILS;
         $this->applyOrganizationContact($event, $request);
-        if ($request->exists('certificate_total_hours')) {
-            $event->certificate_total_hours = $this->nullableHours($request->input('certificate_total_hours'));
-        }
+        $this->applyCertificateHours($event, $request);
         $event->datetime_registration = $request->datetime_registration ?? null;
         $event->submission_deadline_at = $request->submission_deadline_at ?? null;
         $event->review_deadline_at = $request->review_deadline_at ?? null;
@@ -2364,6 +2369,20 @@ class EventController extends Controller
             'Híbrido' => 'hibrido',
             default => null,
         };
+    }
+
+    private function applyCertificateHours(Event $event, Request $request): void
+    {
+        foreach ([
+            'certificate_total_hours',
+            'certificate_reviewer_hours',
+            'certificate_guest_hours',
+            'certificate_organization_hours',
+        ] as $field) {
+            if ($request->exists($field)) {
+                $event->{$field} = $this->nullableHours($request->input($field));
+            }
+        }
     }
 
     private function nullableHours(mixed $value): ?string

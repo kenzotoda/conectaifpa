@@ -21,13 +21,12 @@ use Illuminate\Support\Str;
 class CertificateIssuer
 {
     public function __construct(
-        private SupabaseObjectClient $objects
+        private SupabaseObjectClient $objects,
+        private CertificateTemplateStore $templates,
     ) {}
 
     public function batchParticipation(Event $event): int
     {
-        $event->loadMissing('certificateSignatures');
-
         $count = 0;
         $presences = EventPresence::query()
             ->where('event_id', $event->id)
@@ -50,7 +49,6 @@ class CertificateIssuer
     public function batchActivity(Activity $activity): int
     {
         $event = $activity->event;
-        $event->loadMissing('certificateSignatures');
 
         $count = 0;
         foreach ($activity->activityPresences()->where('presente', true)->cursor() as $presence) {
@@ -68,7 +66,7 @@ class CertificateIssuer
 
     public function batchPresentations(Event $event): int
     {
-        $event->loadMissing(['certificateSignatures', 'works.presentation']);
+        $event->loadMissing('works.presentation');
 
         $count = 0;
         $works = Work::query()
@@ -153,11 +151,10 @@ class CertificateIssuer
             'workTitle' => null,
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
-            'signatures' => $this->signatureBlocks($event),
         ];
         $data = array_merge($data, CertificateDocument::pdfFields($user, $event, $code, Certificate::TYPE_PARTICIPATION, null, $channel));
 
-        $this->writePdf('certificates.pdf.participacao', $data, $relativePath);
+        $this->writePdf($event, Certificate::TYPE_PARTICIPATION, $data, $relativePath);
 
         if ($existing) {
             $existing->arquivo_pdf = $relativePath;
@@ -187,11 +184,11 @@ class CertificateIssuer
 
     private function participationCertificateContentFingerprint(User $user, Event $event, ?string $channel): string
     {
-        $event->loadMissing('certificateSignatures');
         $hours = $event->certificate_total_hours;
 
         $payload = [
-            'template' => CertificateDocument::templateRevision(),
+            'canvas' => CertificateCanvas::revision($event),
+            'texto' => CertificateCanvas::sourceText($event, Certificate::TYPE_PARTICIPATION),
             'recipient' => $user->name,
             'eventTitle' => $event->title,
             'organizer' => $event->certificateOrganizerDisplay(),
@@ -202,7 +199,6 @@ class CertificateIssuer
             'modality' => CertificateDocument::modality($event),
             'matricula' => CertificateDocument::matricula($user),
             'presence' => CertificateDocument::presenceText(Certificate::TYPE_PARTICIPATION, $channel),
-            'signatureIds' => $event->certificateSignatures->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
         ];
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
@@ -268,11 +264,10 @@ class CertificateIssuer
             'workTitle' => null,
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
-            'signatures' => $this->signatureBlocks($event),
         ];
         $data = array_merge($data, CertificateDocument::pdfFields($user, $event, $code, Certificate::TYPE_ACTIVITY, $activity));
 
-        $this->writePdf('certificates.pdf.atividade', $data, $relativePath);
+        $this->writePdf($event, Certificate::TYPE_ACTIVITY, $data, $relativePath);
 
         if ($existing) {
             $existing->arquivo_pdf = $relativePath;
@@ -302,10 +297,9 @@ class CertificateIssuer
 
     private function activityCertificateContentFingerprint(User $user, Activity $activity, Event $event): string
     {
-        $event->loadMissing('certificateSignatures');
-
         $payload = [
-            'template' => CertificateDocument::templateRevision(),
+            'canvas' => CertificateCanvas::revision($event),
+            'texto' => CertificateCanvas::sourceText($event, Certificate::TYPE_ACTIVITY),
             'recipient' => $user->name,
             'activity' => $activity->title,
             'eventTitle' => $event->title,
@@ -318,7 +312,6 @@ class CertificateIssuer
             'modality' => CertificateDocument::modality($event),
             'matricula' => CertificateDocument::matricula($user),
             'presence' => CertificateDocument::presenceText(Certificate::TYPE_ACTIVITY),
-            'signatureIds' => $event->certificateSignatures->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
         ];
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
@@ -377,29 +370,29 @@ class CertificateIssuer
             $relativePath = $this->pdfRelativePath($event->id, $code);
         }
 
-        $hours = $work->certificate_presentation_hours ?? 2;
-        $mainAuthor = WorkAuthor::query()
-            ->where('work_id', $work->id)
-            ->where('is_main_author', true)
-            ->first();
-        $recipientName = $mainAuthor?->author_name ?: $user->name;
+        $recipientName = $work->certificateAuthorNames();
+        if ($recipientName === '') {
+            $mainAuthor = WorkAuthor::query()
+                ->where('work_id', $work->id)
+                ->where('is_main_author', true)
+                ->first();
+            $recipientName = $mainAuthor?->author_name ?: $user->name;
+        }
 
         $data = [
             'recipientName' => $recipientName,
             'eventTitle' => $event->title,
             'organizer' => $event->certificateOrganizerDisplay(),
             'institution' => $event->certificateInstitutionDisplay(),
-            'hours' => (string) $hours,
             'activityTitle' => null,
             'activityTypeLabel' => null,
             'workTitle' => $work->displayTitleForPresentationCertificate(),
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
-            'signatures' => $this->signatureBlocks($event),
         ];
         $data = array_merge($data, CertificateDocument::pdfFields($user, $event, $code, Certificate::TYPE_PRESENTATION));
 
-        $this->writePdf('certificates.pdf.apresentacao', $data, $relativePath);
+        $this->writePdf($event, Certificate::TYPE_PRESENTATION, $data, $relativePath);
 
         if ($existing) {
             $existing->arquivo_pdf = $relativePath;
@@ -434,29 +427,28 @@ class CertificateIssuer
      */
     private function presentationCertificateContentFingerprint(User $user, Work $work, Event $event): string
     {
-        $event->loadMissing('certificateSignatures');
-
-        $hours = $work->certificate_presentation_hours ?? 2;
-        $mainAuthor = WorkAuthor::query()
-            ->where('work_id', $work->id)
-            ->where('is_main_author', true)
-            ->first();
-        $recipientName = $mainAuthor?->author_name ?: $user->name;
+        $recipientName = $work->certificateAuthorNames();
+        if ($recipientName === '') {
+            $mainAuthor = WorkAuthor::query()
+                ->where('work_id', $work->id)
+                ->where('is_main_author', true)
+                ->first();
+            $recipientName = $mainAuthor?->author_name ?: $user->name;
+        }
 
         $payload = [
-            'template' => CertificateDocument::templateRevision(),
+            'canvas' => CertificateCanvas::revision($event),
+            'texto' => CertificateCanvas::sourceText($event, Certificate::TYPE_PRESENTATION),
             'recipient' => $recipientName,
             'eventTitle' => $event->title,
             'organizer' => $event->certificateOrganizerDisplay(),
             'institution' => $event->certificateInstitutionDisplay(),
-            'hours' => (string) $hours,
             'workTitle' => $work->displayTitleForPresentationCertificate(),
             'period' => CertificateDocument::period($event),
             'place' => CertificateDocument::place($event),
             'modality' => CertificateDocument::modality($event),
             'matricula' => CertificateDocument::matricula($user),
             'presence' => CertificateDocument::presence(Certificate::TYPE_PRESENTATION),
-            'signatureIds' => $event->certificateSignatures->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
         ];
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
@@ -486,7 +478,10 @@ class CertificateIssuer
 
         return User::query()
             ->whereIn('id', $ids)
-            ->where('role', User::ROLE_REVIEWER)
+            ->where(function ($query) use ($event) {
+                $query->where('role', User::ROLE_REVIEWER)
+                    ->orWhere('id', $event->user_id);
+            })
             ->orderBy('name')
             ->get();
     }
@@ -526,11 +521,10 @@ class CertificateIssuer
 
     public function batchReviewers(Event $event): int
     {
-        if (! $event->certificate_reviewer_enabled || ! $event->isFinalized()) {
+        if (! $event->isFinalized()) {
             return 0;
         }
 
-        $event->loadMissing('certificateSignatures');
         $count = 0;
         foreach ($this->eligibleReviewers($event) as $user) {
             if ($this->issueReviewer($user, $event)) {
@@ -543,11 +537,10 @@ class CertificateIssuer
 
     public function batchGuests(Event $event): int
     {
-        if (! $event->certificate_guest_enabled || ! $event->isFinalized()) {
+        if (! $event->isFinalized()) {
             return 0;
         }
 
-        $event->loadMissing('certificateSignatures');
         $count = 0;
         foreach ($this->eligibleGuests($event) as $guest) {
             if ($this->issueNamedGuest($guest, $event, Certificate::TYPE_GUEST)) {
@@ -560,11 +553,10 @@ class CertificateIssuer
 
     public function batchOrganization(Event $event): int
     {
-        if (! $event->certificate_organization_enabled || ! $event->isFinalized()) {
+        if (! $event->isFinalized()) {
             return 0;
         }
 
-        $event->loadMissing('certificateSignatures');
         $count = 0;
         foreach ($event->organizers()->get() as $user) {
             if ($this->issueOrganizer($user, $event)) {
@@ -577,11 +569,10 @@ class CertificateIssuer
 
     public function batchCoauthors(Event $event): int
     {
-        if (! $event->certificate_coauthor_enabled || ! $event->isFinalized()) {
+        if (! $event->isFinalized()) {
             return 0;
         }
 
-        $event->loadMissing('certificateSignatures');
         $count = 0;
         foreach ($this->eligibleCoauthors($event) as $author) {
             if ($this->issueCoauthor($author, $event)) {
@@ -693,17 +684,13 @@ class CertificateIssuer
 
         $user = $this->accountForCoauthor($author);
         $name = trim((string) $author->author_name);
-        $hours = (string) ($work->certificate_presentation_hours ?? 2);
-        $workTitle = nl2br(e($work->displayTitleForPresentationCertificate()));
-        $body = 'Certificamos que <strong>'.e($name).'</strong> é coautor do trabalho intitulado <strong>'.$workTitle.'</strong>'
-            .$this->hoursClause($hours)
-            .', apresentado no evento <strong>'.e($event->title).'</strong>, por <strong>'.e($event->certificateInstitutionDisplay()).'</strong>.';
+        $authors = $work->certificateAuthorNames();
 
         return $this->persistOptional(
             $event,
             Certificate::TYPE_COAUTHOR,
-            'Certificado de coautoria',
-            $body,
+            'Certificado de apresentação',
+            '',
             ['work_author_id' => $author->id],
             [
                 'user_id' => $user?->id,
@@ -715,8 +702,9 @@ class CertificateIssuer
             $user,
             $name,
             'Coautor',
-            $hours,
-            $work->displayTitleForPresentationCertificate()
+            null,
+            $work->displayTitleForPresentationCertificate(),
+            $authors !== '' ? $authors : $name
         );
     }
 
@@ -735,7 +723,8 @@ class CertificateIssuer
         string $recipientName,
         string $recipientRole,
         ?string $hours,
-        ?string $workTitle
+        ?string $workTitle,
+        ?string $bodyName = null
     ): bool {
         $query = Certificate::query()
             ->where('event_id', $event->id)
@@ -750,7 +739,7 @@ class CertificateIssuer
         }
 
         $existing = $query->first();
-        $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser);
+        $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser, $bodyName);
 
         if ($existing && $existing->conteudo_hash === $fingerprint) {
             return false;
@@ -758,16 +747,21 @@ class CertificateIssuer
 
         $code = $existing?->codigo_validacao ?: $this->uniqueValidationCode();
         $relativePath = $this->pdfRelativePath($event->id, $code);
+        $textTipo = $tipo === Certificate::TYPE_COAUTHOR ? Certificate::TYPE_PRESENTATION : $tipo;
         $viewData = array_merge([
             'title' => $documentTitle,
-            'bodyHtml' => $bodyHtml,
+            'recipientName' => ($bodyName !== null && $bodyName !== '') ? $bodyName : $recipientName,
+            'recipientRole' => $recipientRole,
+            'eventTitle' => $event->title,
+            'organizer' => $event->certificateOrganizerDisplay(),
+            'institution' => $event->certificateInstitutionDisplay(),
+            'hours' => $hours ?? '',
+            'workTitle' => $workTitle ?? '',
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
-            'institution' => $event->certificateInstitutionDisplay(),
-            'signatures' => $this->signatureBlocks($event),
-        ], CertificateDocument::pdfFields($notifyUser, $event, $code, $tipo));
+        ], CertificateDocument::pdfFields($notifyUser, $event, $code, $textTipo));
 
-        $this->writePdf('certificates.pdf.opcional', $viewData, $relativePath);
+        $this->writePdf($event, $textTipo, $viewData, $relativePath);
 
         $payload = array_merge($attributes, [
             'tipo' => $tipo,
@@ -824,14 +818,15 @@ class CertificateIssuer
         string $recipientRole,
         ?string $hours,
         ?string $workTitle,
-        ?User $user
+        ?User $user,
+        ?string $bodyName = null
     ): string {
-        $event->loadMissing('certificateSignatures');
-
         $payload = [
-            'template' => CertificateDocument::templateRevision(),
+            'canvas' => CertificateCanvas::revision($event),
+            'texto' => CertificateCanvas::sourceText($event, $tipo),
             'tipo' => $tipo,
             'recipient' => $recipientName,
+            'bodyName' => ($bodyName !== null && $bodyName !== '' && $bodyName !== $recipientName) ? $bodyName : null,
             'role' => $recipientRole,
             'eventTitle' => $event->title,
             'organizer' => $event->certificateOrganizerDisplay(),
@@ -844,7 +839,6 @@ class CertificateIssuer
             'matricula' => $user ? CertificateDocument::matricula($user) : null,
             'presence' => CertificateDocument::presence($tipo),
             'linkedUserId' => $user?->id,
-            'signatureIds' => $event->certificateSignatures->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
         ];
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
@@ -929,9 +923,21 @@ class CertificateIssuer
     /**
      * @param  array<string, mixed>  $viewData
      */
-    private function writePdf(string $view, array $viewData, string $relativePath): void
+    private function writePdf(Event $event, string $tipo, array $viewData, string $relativePath): void
     {
-        $pdf = Pdf::loadView($view, $viewData);
+        $template = $this->templates->dataUri($event);
+        if ($template === null) {
+            throw new \RuntimeException('O evento não tem modelo de certificado.');
+        }
+
+        $viewData['bodyHtml'] = CertificateCanvas::renderText(
+            CertificateCanvas::sourceText($event, $tipo),
+            CertificateCanvas::varsFrom($viewData)
+        );
+        $viewData['templateDataUri'] = $template;
+        $viewData['layout'] = CertificateCanvas::layout($event);
+
+        $pdf = Pdf::loadView('certificates.pdf.canvas', $viewData);
         $pdf->setPaper('a4', 'landscape');
         $pdf->setOption('enable_font_subsetting', true);
 
@@ -946,66 +952,5 @@ class CertificateIssuer
 
         Storage::disk('public')->makeDirectory(dirname($relativePath));
         Storage::disk('public')->put($relativePath, $binary);
-    }
-
-    /**
-     * @return list<array{nome: string, cargo: string, src: ?string}>
-     */
-    private function signatureBlocks(Event $event): array
-    {
-        $blocks = [];
-        foreach ($event->certificateSignatures as $sig) {
-            $blocks[] = [
-                'nome' => $sig->nome,
-                'cargo' => $sig->cargo,
-                'src' => $this->signatureImageDataUri($sig->imagem_assinatura),
-            ];
-        }
-
-        return $blocks;
-    }
-
-    private function signatureImageDataUri(?string $relativePath): ?string
-    {
-        if (! $relativePath) {
-            return null;
-        }
-
-        $binary = null;
-        $mime = null;
-
-        if (Storage::disk('public')->exists($relativePath)) {
-            $full = Storage::disk('public')->path($relativePath);
-            if (is_readable($full)) {
-                $mime = @mime_content_type($full) ?: 'image/png';
-                $binary = (string) file_get_contents($full);
-            }
-        } elseif ($this->objects->isConfigured()) {
-            $response = $this->objects->fetch(
-                (string) config('services.supabase.bucket_signatures'),
-                $relativePath
-            );
-            if ($response && $response->successful()) {
-                $binary = $response->body();
-                $mime = $response->header('Content-Type')
-                    ?: $this->guessImageMime(pathinfo($relativePath, PATHINFO_EXTENSION));
-            }
-        }
-
-        if ($binary === null || $mime === null) {
-            return null;
-        }
-
-        return 'data:'.$mime.';base64,'.base64_encode($binary);
-    }
-
-    private function guessImageMime(string $extension): string
-    {
-        return match (strtolower($extension)) {
-            'jpg', 'jpeg' => 'image/jpeg',
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            default => 'image/png',
-        };
     }
 }

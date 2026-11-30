@@ -49,6 +49,10 @@ return [
         'bucket_annals' => env('SUPABASE_BUCKET_ANNALS', 'annals-dev'),
         'bucket_signatures' => env('SUPABASE_BUCKET_SIGNATURES', 'signatures-dev'),
         'bucket_certificates' => env('SUPABASE_BUCKET_CERTIFICATES', 'certificates-dev'),
+        'bucket_templates' => env('SUPABASE_BUCKET_TEMPLATES', env('APP_ENV') === 'production' ? 'templates' : 'templates-dev'),
     ],
+
+    'ghostscript' => env('GHOSTSCRIPT_BIN'),
+    'poppler' => env('POPPLER_BIN'),
 
 ];

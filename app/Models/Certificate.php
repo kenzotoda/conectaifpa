@@ -23,8 +23,6 @@ class Certificate extends Model
 
     public const TYPE_COAUTHOR = 'coautor';
 
-    public const TYPE_PUBLICATION = 'publicacao';
-
     protected $fillable = [
         'user_id',
         'recipient_name',
@@ -103,7 +101,6 @@ class Certificate extends Model
             self::TYPE_GUEST => 'participação como convidado',
             self::TYPE_ORGANIZATION => 'participação na organização',
             self::TYPE_COAUTHOR => 'coautoria de trabalho',
-            self::TYPE_PUBLICATION => 'publicação em anais',
             default => $tipo,
         };
     }

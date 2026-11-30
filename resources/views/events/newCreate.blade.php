@@ -401,21 +401,28 @@
                                     required
                                 >
                             </div>
-                            <div class="max-w-xs mt-6">
-                                <label class="form-label block text-sm font-montserrat mb-2" for="certificate_total_hours">
-                                    Carga horária do certificado de participação
-                                </label>
-                                <input
-                                    id="certificate_total_hours"
-                                    name="certificate_total_hours"
-                                    type="number"
-                                    step="0.5"
-                                    min="0"
-                                    class="form-input w-full px-4 py-3 rounded-lg font-open-sans"
-                                    placeholder="Ex.: 20"
-                                    value="{{ old('certificate_total_hours') }}"
-                                >
-                                <p class="text-xs text-slate-500 mt-2 mb-0">Entra no certificado de participação geral. Em branco, esse certificado não pode ser emitido.</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-6">
+                                @foreach ([
+                                    'certificate_total_hours' => ['Carga horária do certificado de participação', 'Entra no certificado de participação geral.', 'Ex.: 20'],
+                                    'certificate_reviewer_hours' => ['Carga horária do certificado de avaliador', 'Entra no certificado de quem enviou parecer.', 'Ex.: 12'],
+                                    'certificate_guest_hours' => ['Carga horária do certificado de convidado', 'A mesma carga para todos os convidados.', 'Ex.: 8'],
+                                    'certificate_organization_hours' => ['Carga horária do certificado de organização', 'Entra no certificado de cada organizador.', 'Ex.: 20'],
+                                ] as $hoursName => [$hoursLabel, $hoursHelp, $hoursPlaceholder])
+                                    <div>
+                                        <label class="form-label block text-sm font-montserrat mb-2" for="{{ $hoursName }}">{{ $hoursLabel }}</label>
+                                        <input
+                                            id="{{ $hoursName }}"
+                                            name="{{ $hoursName }}"
+                                            type="number"
+                                            step="0.5"
+                                            min="0"
+                                            class="form-input w-full px-4 py-3 rounded-lg font-open-sans"
+                                            placeholder="{{ $hoursPlaceholder }}"
+                                            value="{{ old($hoursName) }}"
+                                        >
+                                        <p class="text-xs text-slate-500 mt-2 mb-0">{{ $hoursHelp }} Em branco, esse certificado não pode ser emitido.</p>
+                                    </div>
+                                @endforeach
                             </div>
                         </div>
 

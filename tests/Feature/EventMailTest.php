@@ -338,7 +338,7 @@ class EventMailTest extends TestCase
         $coordinatorId = $overrides['user_id'] ?? User::factory()->create()->id;
         $start = now()->addMonth()->startOfDay();
 
-        return Event::create(array_merge([
+        $event = Event::create(array_merge([
             'user_id' => $coordinatorId,
             'title' => 'Semana de Tecnologia',
             'category' => 'Tecnologia',
@@ -362,6 +362,10 @@ class EventMailTest extends TestCase
             'datetime_registration' => $start->copy()->setTime(9, 0),
             'accepts_submissions' => false,
         ], $overrides));
+
+        app(\App\Services\CertificateTemplateStore::class)->attachLocalFixture($event);
+
+        return $event;
     }
 
     /**

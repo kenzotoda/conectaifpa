@@ -15,40 +15,6 @@ use chillerlan\QRCode\QROptions;
 class CertificateDocument
 {
     /**
-     * O JPEG oficial fica em resources/certificates, fora de public/.
-     * Assim o papel em branco não tem URL, e o PDF só é montado no servidor.
-     */
-    public static function templateDataUri(): string
-    {
-        return 'data:image/jpeg;base64,'.base64_encode(self::templateBinary());
-    }
-
-    /**
-     * Muda quando o arquivo do modelo muda, para a próxima geração regravar o PDF.
-     */
-    public static function templateRevision(): string
-    {
-        return substr(hash('sha256', self::templateBinary()), 0, 16);
-    }
-
-    private static function templateBinary(): string
-    {
-        static $binary = null;
-        if ($binary !== null) {
-            return $binary;
-        }
-
-        $path = resource_path('certificates/template.jpg');
-        if (! is_readable($path)) {
-            throw new \RuntimeException('O modelo visual do certificado não está disponível.');
-        }
-
-        $binary = (string) file_get_contents($path);
-
-        return $binary;
-    }
-
-    /**
      * Dados que o PDF e a página pública repetem.
      *
      * @return array{
@@ -302,8 +268,7 @@ class CertificateDocument
             Certificate::TYPE_REVIEWER => 'Parecer concluído registrado',
             Certificate::TYPE_GUEST => 'Participação como convidado registrada',
             Certificate::TYPE_ORGANIZATION => 'Participação na organização registrada',
-            Certificate::TYPE_COAUTHOR => 'Coautoria na apresentação registrada',
-            Certificate::TYPE_PUBLICATION => 'Publicação nos anais registrada',
+            Certificate::TYPE_COAUTHOR => 'Presença na apresentação registrada',
             default => 'Presença no evento registrada',
         };
     }
@@ -314,11 +279,11 @@ class CertificateDocument
 
         return match ($certificate->tipo) {
             Certificate::TYPE_ACTIVITY => self::hoursText($certificate->activity?->workload_hours),
-            Certificate::TYPE_PRESENTATION, Certificate::TYPE_COAUTHOR => self::hoursText($certificate->work?->certificate_presentation_hours ?? 2),
+            Certificate::TYPE_PRESENTATION => '-',
+            Certificate::TYPE_COAUTHOR => '-',
             Certificate::TYPE_REVIEWER => self::hoursText($certificate->event?->certificate_reviewer_hours),
             Certificate::TYPE_GUEST => self::hoursText($certificate->event?->certificate_guest_hours),
             Certificate::TYPE_ORGANIZATION => self::hoursText($certificate->event?->certificate_organization_hours),
-            Certificate::TYPE_PUBLICATION => self::hoursText($certificate->event?->certificate_publication_hours),
             default => self::hoursText($certificate->event?->certificate_total_hours),
         };
     }

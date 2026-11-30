@@ -6,11 +6,12 @@ use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\EventGuest;
 use App\Models\Review;
-use App\Models\Signature;
 use App\Models\User;
 use App\Models\Work;
 use App\Models\WorkAuthor;
+use App\Services\CertificateCanvas;
 use App\Services\CertificateIssuer;
+use App\Services\CertificateTemplateStore;
 use App\Services\SupabaseObjectClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -30,54 +31,70 @@ class OptionalCertificateTest extends TestCase
         });
     }
 
-    public function test_optional_types_stay_off_until_the_coordinator_enables_them(): void
+    public function test_role_certificates_are_issued_without_an_opt_in(): void
     {
         [$event, $coordinator] = $this->readyEvent();
         $reviewer = User::factory()->create(['role' => User::ROLE_REVIEWER, 'name' => 'Eva Avaliadora']);
         $this->submittedReview($event, $reviewer);
-        $event->refresh();
-
-        $this->assertFalse($event->certificate_reviewer_enabled);
-        $this->assertSame(0, app(CertificateIssuer::class)->batchReviewers($event));
-        $this->assertSame(0, Certificate::query()->count());
 
         $this->actingAs($coordinator)
-            ->from(route('events.certificates.index', $event))
-            ->post(route('events.certificates.optional', $event), [
-                'certificate_reviewer_enabled' => '1',
-                'certificate_guest_enabled' => '0',
-                'certificate_organization_enabled' => '0',
-                'certificate_coauthor_enabled' => '0',
-            ])
-            ->assertRedirect(route('events.certificates.index', $event))
-            ->assertSessionHasErrors([
-                'certificate_reviewer_hours',
-                'certificate_guest_hours',
-                'certificate_organization_hours',
-            ]);
+            ->get(route('events.certificates.index', $event))
+            ->assertOk()
+            ->assertDontSee('Certificados opcionais')
+            ->assertDontSee('Salvar cargas horárias')
+            ->assertDontSee('Gerar certificados de coautor')
+            ->assertSee('Avaliador, convidado e organização')
+            ->assertSee('Informe a carga horária do certificado de avaliador na edição do evento.');
+
+        $event->forceFill(['finalized_at' => null])->save();
 
         $this->actingAs($coordinator)
-            ->post(route('events.certificates.optional', $event), [
-                'certificate_reviewer_enabled' => '0',
-                'certificate_guest_enabled' => '0',
-                'certificate_organization_enabled' => '0',
-                'certificate_coauthor_enabled' => '1',
+            ->put('/events/update/'.$event->id, [
+                'title' => $event->title,
+                'category' => $event->category,
+                'modality' => $event->modality,
+                'event_type' => $event->event_type,
+                'natureza' => $event->natureza,
+                'abrangencia' => $event->abrangencia,
+                'periodicidade' => $event->periodicidade,
+                'capacity' => $event->capacity,
+                'internal_capacity' => $event->internal_capacity,
+                'external_capacity' => $event->external_capacity,
+                'description' => $event->description,
+                'start_date' => $event->start_date->format('Y-m-d'),
+                'end_date' => $event->end_date->format('Y-m-d'),
+                'start_time' => '10:00',
+                'end_time' => '18:00',
+                'campus' => Event::FIXED_CAMPUS,
+                'building' => Event::FIXED_BUILDING,
+                'venue' => Event::FIXED_VENUE,
+                'address' => Event::FIXED_ADDRESS,
+                'coordinator_name' => $event->coordinator_name,
+                'coordinator_email' => $event->coordinator_email,
+                'datetime_registration' => $event->datetime_registration->format('Y-m-d H:i:s'),
+                'accepts_submissions' => 0,
+                'certificate_total_hours' => '8',
                 'certificate_reviewer_hours' => '4',
                 'certificate_guest_hours' => '8',
                 'certificate_organization_hours' => '20',
             ])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
 
         $event->refresh();
-        $this->assertTrue($event->certificate_coauthor_enabled);
-        $this->assertFalse($event->certificate_reviewer_enabled);
+        $this->assertEquals(4, (float) $event->certificate_reviewer_hours);
+        $this->assertEquals(8, (float) $event->certificate_guest_hours);
+        $this->assertEquals(20, (float) $event->certificate_organization_hours);
+
+        $event->forceFill(['finalized_at' => now()])->save();
+        app(CertificateTemplateStore::class)->attachLocalFixture($event);
 
         $this->actingAs($coordinator)
             ->post(route('events.certificates.generate.reviewers', $event))
             ->assertRedirect()
             ->assertSessionHas('msg');
 
-        $this->assertSame(0, Certificate::query()->where('tipo', Certificate::TYPE_REVIEWER)->count());
+        $this->assertSame(1, Certificate::query()->where('tipo', Certificate::TYPE_REVIEWER)->count());
     }
 
     public function test_reviewer_with_a_submitted_opinion_receives_a_certificate_on_their_account(): void
@@ -114,6 +131,32 @@ class OptionalCertificateTest extends TestCase
             ->assertSee('Eva Avaliadora')
             ->assertSee('Parecer concluído registrado')
             ->assertSee('12.00 hora(s)');
+    }
+
+    public function test_coordinator_who_submitted_an_opinion_receives_a_reviewer_certificate(): void
+    {
+        [$event, $coordinator] = $this->readyEvent();
+        $coordinator->update(['name' => 'Carla Coordenadora']);
+        $event->update([
+            'coordinator_is_reviewer' => true,
+            'certificate_reviewer_hours' => 12,
+        ]);
+
+        $this->assertSame(0, app(CertificateIssuer::class)->batchReviewers($event->fresh()));
+
+        $this->submittedReview($event, $coordinator->fresh());
+
+        $this->assertSame(1, app(CertificateIssuer::class)->batchReviewers($event->fresh()));
+
+        $certificate = Certificate::query()->where('tipo', Certificate::TYPE_REVIEWER)->first();
+        $this->assertSame($coordinator->id, $certificate->user_id);
+        $this->assertSame('Carla Coordenadora', $certificate->recipient_name);
+        $this->assertSame('Avaliador', $certificate->recipient_role);
+
+        $this->actingAs($coordinator)
+            ->get(route('certificates.my'))
+            ->assertOk()
+            ->assertSee('atuação como avaliador');
     }
 
     public function test_guest_and_organization_without_accounts_are_downloaded_by_the_coordinator(): void
@@ -205,6 +248,13 @@ class OptionalCertificateTest extends TestCase
             'author_order' => 3,
         ]);
 
+        $this->assertSame('Autor Principal, Nome no trabalho e Sem Cadastro', $work->certificateAuthorNames());
+        $this->assertArrayNotHasKey(Certificate::TYPE_COAUTHOR, CertificateCanvas::types());
+        $this->assertSame(
+            CertificateCanvas::sourceText($event, Certificate::TYPE_PRESENTATION),
+            CertificateCanvas::sourceText($event, Certificate::TYPE_COAUTHOR)
+        );
+
         $this->assertSame(2, app(CertificateIssuer::class)->batchCoauthors($event->fresh()));
 
         $linkedCertificate = Certificate::query()->where('work_author_id', $linked->id)->first();
@@ -261,23 +311,23 @@ class OptionalCertificateTest extends TestCase
         $this->assertSame(0, Certificate::query()->where('tipo', Certificate::TYPE_ORGANIZATION)->whereNull('user_id')->count());
     }
 
-    public function test_signatures_must_be_selected_before_saving_or_generating(): void
+    public function test_template_is_required_before_generating_and_canvas_can_be_saved(): void
     {
         [$event, $coordinator] = $this->readyEvent();
-        $signature = Signature::query()->create([
-            'nome' => 'Ana Lima',
-            'cargo' => 'Coordenadora',
-            'created_by_user_id' => $coordinator->id,
-        ]);
+        $event->forceFill([
+            'certificate_template_path' => null,
+            'certificate_template_mime' => null,
+            'certificate_template_width' => null,
+            'certificate_template_height' => null,
+        ])->save();
 
         $this->actingAs($coordinator)
-            ->from(route('events.certificates.index', $event))
-            ->post(route('events.certificates.signatures', $event), [])
-            ->assertRedirect(route('events.certificates.index', $event))
-            ->assertSessionHasErrors('assinatura_ids')
-            ->assertSessionMissing('saved_ok');
-
-        $this->assertSame(0, $event->certificateSignatures()->count());
+            ->get(route('events.certificates.index', $event))
+            ->assertOk()
+            ->assertSee('Modelo e textos')
+            ->assertSee('1754')
+            ->assertSee('{nome}')
+            ->assertDontSee('Cadastro de assinaturas');
 
         $this->actingAs($coordinator)
             ->post(route('events.certificates.generate.participation', $event))
@@ -287,16 +337,61 @@ class OptionalCertificateTest extends TestCase
         $this->assertSame(0, Certificate::query()->count());
 
         $this->actingAs($coordinator)
-            ->post(route('events.certificates.signatures', $event), [
-                'assinatura_ids' => [$signature->id],
+            ->post(route('events.certificates.template.store', $event), [
+                'template' => \Illuminate\Http\UploadedFile::fake()->image('modelo.png', 400, 200),
             ])
             ->assertRedirect()
             ->assertSessionHas('saved_ok', true);
 
-        $this->assertSame(
-            [$signature->id],
-            $event->certificateSignatures()->pluck('assinaturas.id')->all()
-        );
+        $event->refresh();
+        $this->assertNotNull($event->certificate_template_path);
+        $this->assertGreaterThanOrEqual(1754, (int) $event->certificate_template_width);
+        $this->assertGreaterThanOrEqual(1240, (int) $event->certificate_template_height);
+
+        $texts = CertificateCanvas::texts($event);
+        $texts['participacao'] = 'Certificamos que {nome} esteve em {evento}.';
+        $layout = CertificateCanvas::defaultLayout();
+        $layout['text']['color'] = '#112233';
+
+        $this->actingAs($coordinator)
+            ->post(route('events.certificates.canvas', $event), [
+                'texts' => json_encode($texts, JSON_UNESCAPED_UNICODE),
+                'layout' => json_encode($layout),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('saved_ok', true);
+
+        $event->refresh();
+        $this->assertSame('Certificamos que {nome} esteve em {evento}.', $event->certificate_texts['participacao']);
+        $this->assertSame('#112233', $event->certificate_layout['text']['color']);
+    }
+
+    public function test_pdf_template_upload_is_converted_to_a_high_resolution_image(): void
+    {
+        if (! is_file('C:\\laragon\\bin\\gs\\bin\\gswin64c.exe')) {
+            $this->markTestSkipped('Ghostscript não está disponível neste ambiente.');
+        }
+
+        [$event, $coordinator] = $this->readyEvent();
+        $dompdf = new \Dompdf\Dompdf;
+        $dompdf->loadHtml('<html><body style="margin:0"><p>Modelo</p></body></html>');
+        $dompdf->setPaper('a4', 'landscape');
+        $dompdf->render();
+        $path = storage_path('app/testing-template.pdf');
+        file_put_contents($path, $dompdf->output());
+
+        $this->actingAs($coordinator)
+            ->post(route('events.certificates.template.store', $event), [
+                'template' => new \Illuminate\Http\UploadedFile($path, 'modelo.pdf', 'application/pdf', null, true),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('saved_ok', true);
+
+        $event->refresh();
+        $this->assertGreaterThanOrEqual(1754, (int) $event->certificate_template_width);
+        $this->assertGreaterThanOrEqual(1240, (int) $event->certificate_template_height);
+        $this->assertStringEndsWith('.png', (string) $event->certificate_template_path);
+        @unlink($path);
     }
 
     /**
@@ -339,6 +434,8 @@ class OptionalCertificateTest extends TestCase
             'certificate_institution' => 'IFPA Campus Belém',
             'finalized_at' => now(),
         ], $overrides));
+
+        app(CertificateTemplateStore::class)->attachLocalFixture($event);
 
         return [$event, $coordinator];
     }

@@ -155,6 +155,13 @@ class AbntFollowupTest extends TestCase
         $event->users()->attach($participant->id);
 
         $this->actingAs($coordinator)
+            ->get(route('events.certificates.index', $event))
+            ->assertOk()
+            ->assertSee('Marcar todos')
+            ->assertSee('Desmarcar todos')
+            ->assertSee('Paula Híbrida');
+
+        $this->actingAs($coordinator)
             ->post(route('events.certificates.presence', $event), [
                 'presente_presencial' => [$participant->id],
                 'presente_online' => [$participant->id],
@@ -251,6 +258,8 @@ class AbntFollowupTest extends TestCase
             'certificate_total_hours' => 8,
             'finalized_at' => now(),
         ], $overrides));
+
+        app(\App\Services\CertificateTemplateStore::class)->attachLocalFixture($event);
 
         return [$event, $coordinator];
     }

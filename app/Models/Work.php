@@ -312,6 +312,27 @@ class Work extends Model
     }
 
     /**
+     * Autores na ordem do trabalho, no formato "Ana, Bruno e Caio".
+     */
+    public function certificateAuthorNames(): string
+    {
+        $names = $this->authors()
+            ->pluck('author_name')
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->values()
+            ->all();
+
+        if (count($names) <= 1) {
+            return $names[0] ?? '';
+        }
+
+        $last = array_pop($names);
+
+        return implode(', ', $names).' e '.$last;
+    }
+
+    /**
      * Compatibilidade com blades/views compiladas antigas. Não pré-preenche com título da submissão. Só repete o valor já salvo para o certificado.
      */
     public function defaultCertificatePresentationTitleForCoordinatorForm(): string

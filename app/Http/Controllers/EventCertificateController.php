@@ -342,9 +342,12 @@ class EventCertificateController extends Controller
 
         try {
             app(CertificateTemplateStore::class)->store($event, $request->file('template'));
-        } catch (\RuntimeException $exception) {
+        } catch (\Throwable $exception) {
+            $message = trim($exception->getMessage());
             throw ValidationException::withMessages([
-                'template' => $exception->getMessage(),
+                'template' => $message !== ''
+                    ? $message
+                    : 'Não foi possível gravar o modelo. Tente de novo com um PDF de uma página, ou com JPG ou PNG.',
             ]);
         }
 

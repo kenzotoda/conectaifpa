@@ -15,6 +15,9 @@ class CertificateTemplateStore
 
     public function store(Event $event, UploadedFile $file): void
     {
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(60);
+
         $extension = strtolower($file->getClientOriginalExtension());
         $mime = (string) $file->getMimeType();
         $binary = (string) file_get_contents($file->getRealPath());
@@ -231,34 +234,22 @@ class CertificateTemplateStore
     private function renderPdfPage(string $pdf, string $png): void
     {
         $cairo = $this->popplerBinary();
-        if ($cairo !== null) {
-            $base = substr($png, 0, -4);
-            $command = escapeshellarg($cairo)
-                .' -png -r 200 -f 1 -l 1 -singlefile '
-                .escapeshellarg($pdf).' '.escapeshellarg($base);
-            $output = [];
-            $code = 1;
-            exec($command, $output, $code);
-            if ($code === 0 && is_file($png) && ! $this->pngIsBlank($png)) {
-                return;
-            }
-            @unlink($png);
+        $gs = $this->ghostscriptBinary();
+        if ($cairo === null && $gs === null) {
+            throw new \RuntimeException('O servidor não tem o conversor de PDF. Instale o Poppler (pdftocairo) ou o Ghostscript. JPG e PNG seguem válidos.');
         }
 
-        if (class_exists(\Imagick::class)) {
-            $image = new \Imagick;
-            $image->setResolution(220, 220);
-            $image->readImage($pdf.'[0]');
-            $image->setImageFormat('png');
-            $image->writeImage($png);
-            $image->clear();
+        if ($cairo !== null) {
+            $base = substr($png, 0, -4);
+            $this->runProcess([
+                $cairo, '-png', '-scale-to', '2480', '-f', '1', '-l', '1', '-singlefile', $pdf, $base,
+            ]);
             if (is_file($png) && ! $this->pngIsBlank($png)) {
                 return;
             }
             @unlink($png);
         }
 
-        $gs = $this->ghostscriptBinary();
         if ($gs === null) {
             return;
         }
@@ -269,13 +260,12 @@ class CertificateTemplateStore
         }
 
         $flat = $png.'.flat.pdf';
-        $command = escapeshellarg($gs)
-            .' -dSAFER -dBATCH -dNOPAUSE -dQUIET -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=/prepress -sOutputFile='
-            .escapeshellarg($flat).' '.escapeshellarg($pdf);
-        $output = [];
-        $code = 1;
-        exec($command, $output, $code);
-        if ($code === 0 && is_file($flat)) {
+        $this->runProcess([
+            $gs, '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET',
+            '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.4', '-dPDFSETTINGS=/prepress',
+            '-sOutputFile='.$flat, $pdf,
+        ]);
+        if (is_file($flat)) {
             @unlink($png);
             $this->ghostscriptPng($gs, $flat, $png);
         }
@@ -284,12 +274,53 @@ class CertificateTemplateStore
 
     private function ghostscriptPng(string $gs, string $pdf, string $png): void
     {
-        $command = escapeshellarg($gs)
-            .' -dSAFER -dBATCH -dNOPAUSE -dQUIET -dUseCropBox -sDEVICE=png16m -r200 -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -dFirstPage=1 -dLastPage=1 -sOutputFile='
-            .escapeshellarg($png).' '.escapeshellarg($pdf);
-        $output = [];
-        $code = 1;
-        exec($command, $output, $code);
+        $this->runProcess([
+            $gs, '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET', '-dUseCropBox',
+            '-sDEVICE=png16m', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4',
+            '-dFirstPage=1', '-dLastPage=1', '-dPDFFitPage', '-g2480x1754',
+            '-sOutputFile='.$png, $pdf,
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $command
+     */
+    private function runProcess(array $command, int $timeoutSeconds = 25): void
+    {
+        $process = @proc_open($command, [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ], $pipes, null, null, ['bypass_shell' => true]);
+
+        if (! is_resource($process)) {
+            throw new \RuntimeException('Não foi possível iniciar a conversão do PDF neste servidor.');
+        }
+
+        fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+
+        $started = time();
+        try {
+            while (true) {
+                $status = proc_get_status($process);
+                stream_get_contents($pipes[1]);
+                stream_get_contents($pipes[2]);
+                if (! $status['running']) {
+                    return;
+                }
+                if ((time() - $started) >= $timeoutSeconds) {
+                    proc_terminate($process);
+                    throw new \RuntimeException('A conversão do PDF passou do tempo. Envie um PDF de uma página, mais leve.');
+                }
+                usleep(100000);
+            }
+        } finally {
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($process);
+        }
     }
 
     private function pngIsBlank(string $path): bool
@@ -332,9 +363,17 @@ class CertificateTemplateStore
             return $path;
         }
 
-        $bundled = 'C:\\laragon\\bin\\poppler\\pdftocairo.exe';
+        foreach ([
+            'C:\\laragon\\bin\\poppler\\pdftocairo.exe',
+            '/usr/bin/pdftocairo',
+            '/usr/local/bin/pdftocairo',
+        ] as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
 
-        return is_file($bundled) ? $bundled : null;
+        return $this->which('pdftocairo');
     }
 
     private function ghostscriptBinary(): ?string

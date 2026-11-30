@@ -17,7 +17,7 @@
                     </p>
                     <p class="m-0 text-xs opacity-95">
                         @if(!empty($directCoordinatorReview) && $directCoordinatorReview)
-                            O arquivo refinado fica separado da versão do autor. Ao aceitar, a versão oficial final é o arquivo que passa a valer.
+                            Se o trabalho for aceito, permanece a versão corrigida enviada pelo autor. O arquivo refinado fica separado e não substitui essa versão.
                         @else
                             O arquivo que você enviar fica só para a coordenação, separado da versão registrada pelo autor, que não é alterada.
                         @endif
@@ -61,16 +61,19 @@
 
                 <div>
                     @if(empty($isCorrectionReReview) || ! $isCorrectionReReview)
-                        <label class="dash-title block text-sm font-medium mb-2">Nota final da avaliação</label>
-                        <input type="text"
+                        <label class="dash-title block text-sm font-medium mb-2" for="review-score">Nota final da avaliação</label>
+                        <input type="number"
                                inputmode="decimal"
                                name="score"
                                id="review-score"
+                               min="0"
+                               max="10"
+                               step="0.01"
                                value="{{ old('score', $review->score ?? '') }}"
                                required
                                class="dash-field w-full px-4 py-3 rounded-xl outline-none">
                         <p class="dash-muted text-xs mt-2">
-                            Informe uma nota numérica conforme a escala definida no edital/chamada do evento (ex.: 0-5, 0-10 etc.).
+                            Informe um número de 0 a 10.
                         </p>
                     @else
                         @if(($carryOverScore ?? null) !== null)
@@ -86,52 +89,53 @@
                                 <p class="font-medium m-0">Nota não foi recuperada automaticamente</p>
                                 <p class="m-0">Informe a <strong>mesma nota</strong> que deu na primeira avaliação. Se isso aparecer sempre, contacte o coordenador para atualizar o sistema.</p>
                             </div>
-                            <input type="text"
+                            <input type="number"
                                    inputmode="decimal"
                                    name="score"
                                    id="review-score"
+                                   min="0"
+                                   max="10"
+                                   step="0.01"
                                    value="{{ old('score', '') }}"
                                    required
                                    class="dash-field w-full px-4 py-3 rounded-xl outline-none">
                             <p class="dash-muted text-xs mt-2">
-                                Use apenas números, conforme a escala do edital (ex.: 0 a 5, 0 a 10).
+                                Informe um número de 0 a 10.
                             </p>
                         @endif
                     @endif
                 </div>
 
                 <div>
-                    <label class="dash-title block text-sm font-medium mb-2">Comentário técnico (interno)</label>
+                    <label class="dash-title block text-sm font-medium mb-2">Comentário técnico (interno) <span class="dash-muted font-normal">(opcional)</span></label>
                     <textarea name="general_comment" rows="4"
                               class="dash-field w-full px-4 py-3 rounded-xl outline-none">{{ old('general_comment', $review->general_comment ?? '') }}</textarea>
                 </div>
 
                 <div>
-                    <label class="dash-title block text-sm font-medium mb-2">Feedback ao autor</label>
+                    <label class="dash-title block text-sm font-medium mb-2">Feedback ao autor <span class="dash-muted font-normal">(opcional)</span></label>
                     <textarea name="comment_to_author" rows="4"
                               class="dash-field w-full px-4 py-3 rounded-xl outline-none">{{ old('comment_to_author', $review->comment_to_author ?? '') }}</textarea>
                 </div>
 
+                @php
+                    $showCorrectionFields = old('recommendation', $review->recommendation ?? '') === 'accept_with_corrections';
+                @endphp
+
                 @if(!empty($directCoordinatorReview) && $directCoordinatorReview)
-                    <div>
-                        <label class="dash-title block text-sm font-medium mb-2" for="official_final_file">Versão oficial final</label>
-                        <p class="dash-muted text-xs mb-2">Obrigatória ao aceitar o trabalho. É o arquivo que passa a valer para a apresentação. PDF, DOC, DOCX ou ODT, até 10MB.</p>
-                        <input id="official_final_file" type="file" name="official_final_file"
-                               accept=".pdf,.doc,.docx,.odt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text"
-                               class="dash-field w-full px-4 py-3 rounded-xl outline-none">
-                    </div>
                     @if(empty($isCorrectionReReview) || ! $isCorrectionReReview)
-                        <div>
+                        <div class="js-review-correction-field" @unless($showCorrectionFields) hidden @endunless>
                             <label class="dash-title block text-sm font-medium mb-2" for="correction_deadline_at">Prazo para a versão corrigida</label>
                             <p class="dash-muted text-xs mb-2">Obrigatório ao aceitar com correções. Precisa ser uma data futura e anterior ao prazo de avaliação do evento.</p>
                             <input id="correction_deadline_at" type="datetime-local" name="correction_deadline_at"
                                    value="{{ old('correction_deadline_at') }}"
-                                   class="dash-field w-full px-4 py-3 rounded-xl outline-none">
+                                   class="dash-field w-full px-4 py-3 rounded-xl outline-none"
+                                   @disabled(! $showCorrectionFields)>
                         </div>
                     @endif
                 @endif
 
-                <div>
+                <div @if(empty($isCorrectionReReview) || ! $isCorrectionReReview) class="js-review-correction-field" @unless($showCorrectionFields) hidden @endunless @endif>
                     <label class="dash-title block text-sm font-medium mb-2">
                         {{ !empty($directCoordinatorReview) && $directCoordinatorReview ? 'Arquivo de correções para o autor' : 'Arquivo para a coordenação' }}
                     </label>
@@ -139,9 +143,7 @@
                         @if(!empty($isCorrectionReReview) && $isCorrectionReReview)
                             <strong>Obrigatório nesta rodada.</strong>
                             Envie a sua versão refinada (pode ser igual à do autor com ajustes pontuais). Ela não substitui a versão do autor.
-                            @if(!empty($directCoordinatorReview) && $directCoordinatorReview)
-                                Ao aceitar, envie também a versão oficial final.
-                            @else
+                            @if(empty($directCoordinatorReview) || ! $directCoordinatorReview)
                                 Fica apenas à disposição da coordenação.
                             @endif
                             Use a mesma extensão da submissão atual (ex.: PDF).
@@ -154,7 +156,7 @@
                     <input type="file" name="feedback_file"
                            accept=".pdf,.doc,.docx,.odt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text"
                            class="dash-field w-full px-4 py-3 rounded-xl outline-none"
-                           @if(!empty($isCorrectionReReview) && $isCorrectionReReview) required @endif>
+                           @if(!empty($isCorrectionReReview) && $isCorrectionReReview) required @elseif(! $showCorrectionFields) disabled @endif>
                 </div>
 
                 <div class="flex gap-3 pt-2">
@@ -192,12 +194,33 @@
             if (firstDot !== -1) {
                 value = value.slice(0, firstDot + 1) + value.slice(firstDot + 1).replace(/\./g, '');
             }
+            if (value !== '' && value !== '.' && Number(value) > 10) {
+                value = '10';
+            }
             reviewScoreInput.value = value;
         });
 
         reviewForm?.addEventListener('submit', () => {
             reviewScoreInput.value = reviewScoreInput.value.replace(',', '.');
         });
+    }
+
+    const recommendationSelect = document.querySelector('select[name="recommendation"]');
+    const correctionBlocks = document.querySelectorAll('.js-review-correction-field');
+
+    function syncCorrectionFields() {
+        const show = recommendationSelect?.value === 'accept_with_corrections';
+        correctionBlocks.forEach((block) => {
+            block.hidden = !show;
+            block.querySelectorAll('input, textarea, select').forEach((input) => {
+                input.disabled = !show;
+            });
+        });
+    }
+
+    if (recommendationSelect && correctionBlocks.length) {
+        syncCorrectionFields();
+        recommendationSelect.addEventListener('change', syncCorrectionFields);
     }
 </script>
 @endpush

@@ -160,9 +160,7 @@ class ReviewController extends Controller
 
         $data = $request->validate([
             'recommendation' => ['required', Rule::in($allowedRecommendations)],
-            'score' => $directCoordinatorReview
-                ? ['required', 'numeric', 'min:0', 'max:999.99']
-                : 'required|numeric',
+            'score' => ['required', 'numeric', 'min:0', 'max:10'],
             'general_comment' => 'nullable|string|max:5000',
             'comment_to_author' => 'nullable|string|max:5000',
             'feedback_file' => [
@@ -180,8 +178,8 @@ class ReviewController extends Controller
             'recommendation.in' => 'A recomendação selecionada não é válida para esta etapa do trabalho.',
             'score.required' => 'A nota da avaliação é obrigatória.',
             'score.numeric' => 'A nota deve conter apenas números.',
-            'score.min' => 'A nota final não pode ser negativa.',
-            'score.max' => 'A nota final não pode ultrapassar 999,99.',
+            'score.min' => 'A nota deve ser um número de 0 a 10.',
+            'score.max' => 'A nota deve ser um número de 0 a 10.',
             'feedback_file.required' => $isCorrectionReReview
                 ? 'Na reavaliação da versão corrigida é obrigatório enviar o arquivo refinado. Ele fica separado da versão enviada pelo autor.'
                 : ($directCoordinatorReview
@@ -199,20 +197,10 @@ class ReviewController extends Controller
                     'date',
                     'after:now',
                 ],
-                'official_final_file' => [
-                    Rule::requiredIf(fn () => $request->input('recommendation') === Review::RECOMMENDATION_ACCEPT),
-                    'nullable',
-                    'file',
-                    'mimes:'.self::FEEDBACK_FILE_MIMES,
-                    'max:'.self::FEEDBACK_FILE_MAX_KB,
-                ],
             ], [
                 'correction_deadline_at.required' => 'Informe o prazo para o autor enviar a versão corrigida.',
                 'correction_deadline_at.required_if' => 'Informe o prazo para o autor enviar a versão corrigida.',
                 'correction_deadline_at.after' => 'O prazo de correção deve ser uma data/hora futura.',
-                'official_final_file.required' => 'Para aceitar o trabalho é obrigatório enviar a versão oficial final.',
-                'official_final_file.mimes' => 'A versão oficial deve estar em PDF, DOC, DOCX ou ODT.',
-                'official_final_file.max' => 'A versão oficial deve ter no máximo 10MB.',
             ]);
 
             if (
@@ -292,15 +280,14 @@ class ReviewController extends Controller
             }
         }
 
-        $officialFileName = null;
-        if ($directCoordinatorReview && $data['recommendation'] === Review::RECOMMENDATION_ACCEPT) {
-            try {
-                $officialFileName = $this->uploadOfficialWorkFile($request->file('official_final_file'));
-            } catch (\RuntimeException $e) {
-                return back()->withErrors([
-                    'official_final_file' => 'Falha ao enviar a versão oficial: '.$e->getMessage(),
-                ])->withInput();
-            }
+        if (
+            $directCoordinatorReview
+            && $data['recommendation'] === Review::RECOMMENDATION_ACCEPT
+            && blank($work->file_path)
+        ) {
+            return back()
+                ->withErrors(['recommendation' => 'O trabalho não tem arquivo enviado para ser aceito.'])
+                ->withInput();
         }
 
         $directDecisionStatus = null;
@@ -315,7 +302,6 @@ class ReviewController extends Controller
             $isCorrectionReReview,
             $refinedCorrectionFileName,
             $directCoordinatorReview,
-            $officialFileName,
             $request,
             &$directDecisionStatus,
         ) {
@@ -382,7 +368,6 @@ class ReviewController extends Controller
                     (int) $reviewerId,
                     $data,
                     $feedbackFilePath,
-                    $officialFileName,
                     $isCorrectionReReview,
                     $request->input('correction_deadline_at')
                 );
@@ -929,7 +914,6 @@ class ReviewController extends Controller
         int $reviewerId,
         array $data,
         ?string $feedbackFilePath,
-        ?string $officialFileName,
         bool $isCorrectionReReview,
         ?string $correctionDeadlineAt,
     ): string {
@@ -943,23 +927,21 @@ class ReviewController extends Controller
         $work->final_score_is_manual = true;
 
         if ($recommendation === Review::RECOMMENDATION_ACCEPT) {
-            if ($officialFileName === null) {
-                throw new \RuntimeException('Versão oficial ausente.');
+            $acceptedFile = (string) $work->file_path;
+            $previousOfficial = (string) ($work->final_version_file_path ?? '');
+            if ($previousOfficial !== '' && $previousOfficial !== $acceptedFile) {
+                $this->deleteOfficialWorkObject($previousOfficial);
             }
 
-            if (! empty($work->final_version_file_path)) {
-                $this->deleteOfficialWorkObject((string) $work->final_version_file_path);
-            }
-
-            $work->final_version_file_path = $officialFileName;
+            $work->final_version_file_path = null;
             $nextOfficialVersion = ((int) WorkVersion::query()->where('work_id', $work->id)->max('version_number')) + 1;
             WorkVersion::create([
                 'work_id' => $work->id,
                 'version_number' => $nextOfficialVersion,
-                'file_path' => $officialFileName,
+                'file_path' => $acceptedFile,
                 'change_log' => $approvalAfterCorrection
-                    ? 'Versão oficial final registrada pelo coordenador na reavaliação, sem etapa separada de parecer.'
-                    : 'Versão oficial final registrada pelo coordenador ao aceitar o trabalho como avaliador.',
+                    ? 'Aceite da versão corrigida enviada pelo autor. Esse arquivo passa a ser a versão final.'
+                    : 'Aceite direto da versão enviada pelo participante. Esse arquivo passa a ser a versão final.',
                 'uploaded_by_user_id' => $reviewerId,
                 'submitted_at' => now(),
             ]);

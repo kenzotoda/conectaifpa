@@ -303,7 +303,12 @@ class ReviewWindowTest extends TestCase
         $this->actingAs($coordinator)
             ->get(route('reviews.form', $work))
             ->assertOk()
-            ->assertSee('já registra a decisão final');
+            ->assertSee('já registra a decisão final')
+            ->assertDontSee('Versão oficial final')
+            ->assertSee('Comentário técnico (interno)')
+            ->assertSee('Feedback ao autor')
+            ->assertSee('(opcional)')
+            ->assertSee('de 0 a 10');
 
         $this->actingAs($coordinator)
             ->post(route('reviews.submit', $work), [
@@ -322,6 +327,100 @@ class ReviewWindowTest extends TestCase
             ->get(route('works.show', $work))
             ->assertOk()
             ->assertDontSee('Decisão final da coordenação');
+    }
+
+    public function test_direct_acceptance_keeps_the_submitted_file_and_limits_the_score(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+            'submission_deadline_at' => now()->subDay(),
+            'review_deadline_at' => now()->addDays(4),
+        ]);
+        $work = $this->makeWork($event, $author, [
+            'file_path' => 'arquivo-original.pdf',
+        ]);
+
+        $this->actingAs($coordinator)
+            ->post(route('events.works.coordinator-reviewer', $event), ['enabled' => 1])
+            ->assertRedirect();
+
+        $this->actingAs($coordinator)
+            ->post(route('reviews.submit', $work), [
+                'recommendation' => 'accept',
+                'score' => '11',
+            ])
+            ->assertSessionHasErrors('score');
+
+        $this->actingAs($coordinator)
+            ->post(route('reviews.submit', $work), [
+                'recommendation' => 'accept',
+                'score' => '8.5',
+            ])
+            ->assertRedirect(route('reviews.assigned'))
+            ->assertSessionHasNoErrors();
+
+        $work->refresh();
+        $this->assertSame(Work::STATUS_FINAL_VALIDATED, $work->status);
+        $this->assertSame('arquivo-original.pdf', $work->file_path);
+        $this->assertNull($work->final_version_file_path);
+        $this->assertSame(Work::FINAL_VERSION_SOURCE_DIRECT, $work->final_version_source);
+        $this->assertNotNull($work->final_version_validated_at);
+        $this->assertSame('8.50', number_format((float) $work->final_score, 2, '.', ''));
+    }
+
+    public function test_accepted_correction_keeps_the_author_file(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response('', 200)]);
+        config([
+            'services.supabase.url' => 'https://supabase.test',
+            'services.supabase.service_role' => 'test-key',
+            'services.supabase.bucket_corrected_works' => 'corrected-test',
+        ]);
+
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+            'submission_deadline_at' => now()->subDay(),
+            'review_deadline_at' => now()->addDays(4),
+        ]);
+        $work = $this->makeWork($event, $author, [
+            'file_path' => 'versao-corrigida.pdf',
+            'status' => Work::STATUS_UNDER_REVIEW,
+            'correction_submitted_at' => now(),
+        ]);
+        WorkReviewer::create([
+            'work_id' => $work->id,
+            'reviewer_user_id' => $coordinator->id,
+            'assigned_by' => $coordinator->id,
+            'assigned_at' => now(),
+            'status' => WorkReviewer::STATUS_ASSIGNED,
+        ]);
+        $event->forceFill(['coordinator_is_reviewer' => true])->save();
+
+        $this->actingAs($coordinator)
+            ->get(route('reviews.form', $work))
+            ->assertOk()
+            ->assertDontSee('Versão oficial final');
+
+        $this->actingAs($coordinator)
+            ->post(route('reviews.submit', $work), [
+                'recommendation' => 'accept',
+                'score' => '9',
+                'feedback_file' => \Illuminate\Http\UploadedFile::fake()->create('refino.pdf', 20, 'application/pdf'),
+            ])
+            ->assertRedirect(route('reviews.assigned'))
+            ->assertSessionHasNoErrors();
+
+        $work->refresh();
+        $this->assertSame('versao-corrigida.pdf', $work->file_path);
+        $this->assertNull($work->final_version_file_path);
+        $this->assertSame(Work::FINAL_VERSION_SOURCE_CORRECTED, $work->final_version_source);
+        $this->assertSame(Work::STATUS_FINAL_VALIDATED, $work->status);
     }
 
     public function test_marking_self_review_assigns_works_immediately_even_when_reviewers_exist(): void

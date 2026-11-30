@@ -25,8 +25,8 @@
     <header class="site-header sticky top-0 z-50">
         <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {{-- Mobile: logo + hambúrguer. Acessibilidade no painel #mobile-menu. --}}
-            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 min-w-0 w-full min-h-16 py-2">
-                <div class="flex items-center gap-3 sm:gap-5 min-w-0 flex-1 md:flex-initial">
+            <div class="site-header-bar flex flex-wrap items-center justify-between gap-x-3 gap-y-2 min-w-0 w-full min-h-16 py-2">
+                <div class="site-header-brand flex items-center gap-3 sm:gap-5 min-w-0">
                     <a href="/" class="flex items-center gap-2 sm:gap-2.5 no-underline group min-w-0 shrink-0">
                         @include('partials.brand-mark', ['class' => 'w-9 h-9 sm:w-10 sm:h-10'])
                         <span class="site-brand font-montserrat font-bold text-base sm:text-lg md:text-xl truncate min-w-0 max-w-[11rem] sm:max-w-none">ConectaIFPA</span>
@@ -37,7 +37,7 @@
                 </div>
 
                 <!-- Desktop Navigation -->
-                <div class="site-nav-desktop hidden flex-wrap items-center justify-end gap-1 xl:gap-2 min-w-0 flex-1">
+                <div class="site-nav-desktop hidden flex-wrap items-center justify-end gap-1 xl:gap-2">
                     <a href="/#eventos"
                        class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                         Eventos

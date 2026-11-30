@@ -16,9 +16,9 @@
             @endif
         </div>
 
-        <form action="{{ route('events.certificates.template.store', $event) }}" method="POST" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-end gap-3">
+        <form action="{{ route('events.certificates.template.store', $event) }}" method="POST" enctype="multipart/form-data" class="flex flex-col items-start gap-3">
             @csrf
-            <label class="block flex-1 text-sm text-slate-700">
+            <label class="block w-full text-sm text-slate-700">
                 <span class="font-medium text-slate-900">Arquivo do modelo</span>
                 <input type="file" name="template" accept=".pdf,.jpg,.jpeg,.png,image/png,image/jpeg,application/pdf" required class="mt-1 block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-800">
             </label>
@@ -30,7 +30,7 @@
             <input type="hidden" name="texts" id="certificate-texts-input">
             <input type="hidden" name="layout" id="certificate-layout-input">
 
-            <div class="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.8fr)] gap-5 items-start">
+            <div class="flex flex-col gap-6">
                 <div>
                     <p class="text-xs font-bold uppercase tracking-wider text-slate-500 m-0 mb-2">Prévia</p>
                     <div id="cert-stage" class="relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-200" style="aspect-ratio: 1754 / 1240;">
@@ -76,19 +76,20 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3">
-                        <label class="text-sm text-slate-700">Cor
-                            <input id="certificate-color" type="color" class="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-1">
+                    <div class="flex flex-col gap-3">
+                        <label class="flex flex-col items-start text-sm text-slate-700">
+                            <span>Cor</span>
+                            <input id="certificate-color" type="color" class="mt-1 block h-10 w-full max-w-xs rounded-xl border border-slate-200 bg-white px-1">
                         </label>
                         <label class="text-sm text-slate-700">Alinhamento
-                            <select id="certificate-align" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                            <select id="certificate-align" class="mt-1 w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                                 <option value="left">Esquerda</option>
                                 <option value="center">Centro</option>
                                 <option value="right">Direita</option>
                             </select>
                         </label>
-                        <label class="text-sm text-slate-700 col-span-2">Peso
-                            <select id="certificate-weight" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                        <label class="text-sm text-slate-700">Peso
+                            <select id="certificate-weight" class="mt-1 w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                                 <option value="normal">Normal</option>
                                 <option value="bold">Negrito</option>
                             </select>

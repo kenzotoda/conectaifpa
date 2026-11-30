@@ -64,11 +64,15 @@
                     </label>
 
                     <div>
-                        <div class="flex items-center justify-between gap-2 mb-1">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
                             <span class="text-sm font-medium text-slate-900">Texto</span>
-                            <button type="button" id="certificate-restore-text" class="text-xs font-semibold text-emerald-700">Restaurar texto padrão</button>
+                            <span class="flex items-center gap-3">
+                                <button type="button" id="certificate-bold-selection" class="text-xs font-semibold text-slate-800">Negrito</button>
+                                <button type="button" id="certificate-restore-text" class="text-xs font-semibold text-emerald-700">Restaurar texto padrão</button>
+                            </span>
                         </div>
                         <textarea id="certificate-text" rows="8" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm leading-relaxed"></textarea>
+                        <p class="m-0 mt-1 text-xs text-slate-500">Selecione uma palavra ou frase e clique em Negrito. O trecho fica entre asteriscos, como **palavra**, e aparece em negrito na prévia.</p>
                         <div class="flex flex-wrap gap-1.5 mt-2">
                             @foreach($certificateTags as $tag => $help)
                                 <button type="button" class="certificate-tag rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700" data-tag="{{ '{'.$tag.'}' }}" title="{{ $help }}">{{ '{'.$tag.'}' }}</button>
@@ -140,7 +144,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var defaults = @json($certificateDefaults);
     var layout = @json($certificateLayout);
     var sample = @json($certificateSample);
-    var bold = ['nome', 'evento', 'trabalho', 'atividade', 'tipo_atividade', 'funcao', 'organizacao', 'instituicao', 'carga_horaria'];
+    var bold = ['nome', 'evento', 'trabalho', 'tipo_trabalho', 'atividade', 'tipo_atividade', 'funcao', 'organizacao', 'instituicao', 'carga_horaria'];
     var typeInput = document.getElementById('certificate-type');
     var textInput = document.getElementById('certificate-text');
     var stageText = document.getElementById('cert-stage-text');
@@ -181,11 +185,13 @@ document.addEventListener('DOMContentLoaded', function () {
         return String(source).replace(/\r\n/g, '\n').split('\n').filter(function (line) {
             return true;
         }).map(function (line) {
-            var rendered = escapeHtml(line);
-            tokens.forEach(function (token) {
-                rendered = rendered.split(token).join(map[token]);
-            });
-            return rendered;
+            return line.split(/\*\*(.+?)\*\*/).map(function (part, index) {
+                var rendered = escapeHtml(part);
+                tokens.forEach(function (token) {
+                    rendered = rendered.split(token).join(map[token]);
+                });
+                return index % 2 === 1 ? '<strong>' + rendered + '</strong>' : rendered;
+            }).join('');
         }).filter(function (rendered) {
             var plain = rendered.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
             return plain !== '' && !/:\s*$/.test(plain);
@@ -251,6 +257,32 @@ document.addEventListener('DOMContentLoaded', function () {
         showType(typeInput.value);
     });
     textInput.addEventListener('input', function () {
+        rememberText();
+        paint();
+    });
+    document.getElementById('certificate-bold-selection').addEventListener('click', function () {
+        var start = textInput.selectionStart || 0;
+        var end = textInput.selectionEnd || 0;
+        var value = textInput.value;
+        var selected = value.slice(start, end);
+        if (selected === '') {
+            textInput.value = value.slice(0, start) + '****' + value.slice(end);
+            textInput.selectionStart = textInput.selectionEnd = start + 2;
+        } else if (selected.indexOf('**') === 0 && selected.lastIndexOf('**') === selected.length - 2 && selected.length >= 4) {
+            var inner = selected.slice(2, -2);
+            textInput.value = value.slice(0, start) + inner + value.slice(end);
+            textInput.selectionStart = start;
+            textInput.selectionEnd = start + inner.length;
+        } else if (value.slice(Math.max(0, start - 2), start) === '**' && value.slice(end, end + 2) === '**') {
+            textInput.value = value.slice(0, start - 2) + selected + value.slice(end + 2);
+            textInput.selectionStart = start - 2;
+            textInput.selectionEnd = end - 2;
+        } else {
+            textInput.value = value.slice(0, start) + '**' + selected + '**' + value.slice(end);
+            textInput.selectionStart = start;
+            textInput.selectionEnd = end + 4;
+        }
+        textInput.focus();
         rememberText();
         paint();
     });

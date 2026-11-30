@@ -37,6 +37,7 @@ class CertificateCanvas
             'carga_horaria' => 'Número da carga horária',
             'clausula_carga' => 'Trecho da carga horária, ou nada se ela não existir',
             'trabalho' => 'Título do trabalho',
+            'tipo_trabalho' => 'Tipo do trabalho',
             'atividade' => 'Nome da atividade',
             'tipo_atividade' => 'Tipo da atividade',
             'funcao' => 'Função no certificado',
@@ -183,6 +184,7 @@ class CertificateCanvas
             'evento' => (string) ($data['eventTitle'] ?? ''),
             'carga_horaria' => (string) $hours,
             'trabalho' => (string) ($data['workTitle'] ?? ''),
+            'tipo_trabalho' => (string) ($data['workType'] ?? ''),
             'atividade' => (string) ($data['activityTitle'] ?? ''),
             'tipo_atividade' => (string) ($data['activityTypeLabel'] ?? ''),
             'funcao' => (string) ($data['recipientRole'] ?? ''),
@@ -208,7 +210,7 @@ class CertificateCanvas
         $map = self::replacementMap($vars);
         $kept = [];
         foreach (explode("\n", $source) as $line) {
-            $rendered = strtr(e($line), $map);
+            $rendered = self::renderLine($line, $map);
             $plain = trim(strip_tags($rendered));
             if ($plain === '' || preg_match('/:\s*$/u', $plain)) {
                 continue;
@@ -243,7 +245,7 @@ class CertificateCanvas
             ? ''
             : ', com carga horária de <strong>'.e($hours).' hora(s)</strong>';
 
-        $bold = ['nome', 'evento', 'trabalho', 'atividade', 'tipo_atividade', 'funcao', 'organizacao', 'instituicao', 'carga_horaria'];
+        $bold = ['nome', 'evento', 'trabalho', 'tipo_trabalho', 'atividade', 'tipo_atividade', 'funcao', 'organizacao', 'instituicao', 'carga_horaria'];
         $map = ['{clausula_carga}' => $clause];
         foreach ($vars as $key => $value) {
             $safe = nl2br(e($value), false);
@@ -254,6 +256,25 @@ class CertificateCanvas
         }
 
         return $map;
+    }
+
+    /**
+     * @param  array<string, string>  $map
+     */
+    private static function renderLine(string $line, array $map): string
+    {
+        $parts = preg_split('/\*\*(.+?)\*\*/u', $line, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) {
+            return strtr(e($line), $map);
+        }
+
+        $html = '';
+        foreach ($parts as $index => $part) {
+            $piece = strtr(e($part), $map);
+            $html .= $index % 2 === 1 ? '<strong>'.$piece.'</strong>' : $piece;
+        }
+
+        return $html;
     }
 
     private static function clamp(mixed $value, float $min, float $max): float

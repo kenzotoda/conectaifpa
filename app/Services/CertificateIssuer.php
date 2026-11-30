@@ -387,6 +387,7 @@ class CertificateIssuer
             'activityTitle' => null,
             'activityTypeLabel' => null,
             'workTitle' => $work->displayTitleForPresentationCertificate(),
+            'workType' => $work->certificateWorkTypeLabel(),
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
         ];
@@ -444,6 +445,7 @@ class CertificateIssuer
             'organizer' => $event->certificateOrganizerDisplay(),
             'institution' => $event->certificateInstitutionDisplay(),
             'workTitle' => $work->displayTitleForPresentationCertificate(),
+            'workType' => $work->certificateWorkTypeLabel(),
             'period' => CertificateDocument::period($event),
             'place' => CertificateDocument::place($event),
             'modality' => CertificateDocument::modality($event),
@@ -739,7 +741,8 @@ class CertificateIssuer
         }
 
         $existing = $query->first();
-        $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser, $bodyName);
+        $workType = $this->certificateWorkType($attributes['work_id'] ?? null);
+        $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser, $bodyName, $workType);
 
         if ($existing && $existing->conteudo_hash === $fingerprint) {
             return false;
@@ -757,6 +760,7 @@ class CertificateIssuer
             'institution' => $event->certificateInstitutionDisplay(),
             'hours' => $hours ?? '',
             'workTitle' => $workTitle ?? '',
+            'workType' => $workType,
             'issuedDate' => now()->format('d/m/Y'),
             'validationCode' => $code,
         ], CertificateDocument::pdfFields($notifyUser, $event, $code, $textTipo));
@@ -819,7 +823,8 @@ class CertificateIssuer
         ?string $hours,
         ?string $workTitle,
         ?User $user,
-        ?string $bodyName = null
+        ?string $bodyName = null,
+        string $workType = ''
     ): string {
         $payload = [
             'canvas' => CertificateCanvas::revision($event),
@@ -833,6 +838,7 @@ class CertificateIssuer
             'institution' => $event->certificateInstitutionDisplay(),
             'hours' => (string) ($hours ?? ''),
             'workTitle' => (string) ($workTitle ?? ''),
+            'workType' => $workType,
             'period' => CertificateDocument::period($event),
             'place' => CertificateDocument::place($event),
             'modality' => CertificateDocument::modality($event),
@@ -842,6 +848,17 @@ class CertificateIssuer
         ];
 
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
+    }
+
+    private function certificateWorkType(mixed $workId): string
+    {
+        if ($workId === null || $workId === '') {
+            return '';
+        }
+
+        $work = Work::query()->find($workId);
+
+        return $work ? $work->certificateWorkTypeLabel() : '';
     }
 
     private function accountForCoauthor(WorkAuthor $author): ?User

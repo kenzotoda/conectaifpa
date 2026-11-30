@@ -311,6 +311,16 @@ class Work extends Model
         return $this->listTitleCompact(false);
     }
 
+    public function certificateWorkTypeLabel(): string
+    {
+        $type = trim((string) ($this->work_type ?? ''));
+        if ($type === '') {
+            return '';
+        }
+
+        return (string) (self::workTypeLabels()[$type] ?? $type);
+    }
+
     /**
      * Autores na ordem do trabalho, no formato "Ana, Bruno e Caio".
      */

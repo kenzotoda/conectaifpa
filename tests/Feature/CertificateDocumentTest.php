@@ -195,6 +195,19 @@ class CertificateDocumentTest extends TestCase
             'qrDataUri' => $fields['qrDataUri'],
         ])->render();
 
+        $this->assertStringContainsString('<strong>Resumo Simples</strong>', CertificateCanvas::renderText(
+            'Trabalho do tipo {tipo_trabalho}, com o trecho **em destaque**.',
+            CertificateCanvas::varsFrom($fields + ['workType' => 'Resumo Simples'])
+        ));
+        $this->assertStringContainsString('<strong>em destaque</strong>', CertificateCanvas::renderText(
+            'Trabalho do tipo {tipo_trabalho}, com o trecho **em destaque**.',
+            CertificateCanvas::varsFrom($fields + ['workType' => 'Resumo Simples'])
+        ));
+        $this->assertStringNotContainsString('<script>', CertificateCanvas::renderText(
+            '**<script>alert(1)</script>**',
+            CertificateCanvas::varsFrom($fields)
+        ));
+
         $this->assertStringNotContainsString('carga horária', mb_strtolower($html));
         $this->assertStringNotContainsString('hora(s)', $html);
         $this->assertSame('-', CertificateDocument::hours($certificate));

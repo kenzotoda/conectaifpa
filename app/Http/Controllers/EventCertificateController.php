@@ -87,6 +87,7 @@ class EventCertificateController extends Controller
                 'evento' => (string) $event->title,
                 'carga_horaria' => $event->certificate_total_hours !== null ? (string) $event->certificate_total_hours : '20',
                 'trabalho' => 'Título do trabalho',
+                'tipo_trabalho' => 'Resumo Simples',
                 'atividade' => 'Oficina de exemplo',
                 'tipo_atividade' => 'oficina',
                 'funcao' => 'Avaliador',

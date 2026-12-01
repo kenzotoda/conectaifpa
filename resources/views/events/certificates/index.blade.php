@@ -163,8 +163,7 @@
                         <div class="min-w-0">
                             <h2 class="dash-title text-lg font-bold tracking-tight m-0">Apresentação de trabalho (submissão)</h2>
                             <ul class="dash-text text-sm m-0 mt-3 pl-4 list-[square] space-y-1.5 leading-relaxed">
-                                <li><strong>Título do trabalho</strong> (uma linha) é <strong>obrigatório</strong> quando a situação for <strong>Apresentado</strong>, no formato habitual de trabalho ou artigo científico.</li>
-                                <li><strong>Presença:</strong> <strong>Apresentado</strong> ou <strong>Ausente</strong>. Só as apresentações confirmadas entram na emissão em lote.</li>
+                                <li><strong>Presença:</strong> <strong>Apresentado</strong> ou <strong>Ausente</strong>. Só as apresentações confirmadas entram na emissão em lote. O título usado no certificado é o que está salvo na lista de trabalhos.</li>
                                 <li>O certificado de apresentação fica sem carga horária.</li>
                                 <li><strong>Ausente</strong> apenas registra motivo, sem certificado.</li>
                             </ul>
@@ -184,7 +183,6 @@
                 @else
                     <form action="{{ route('events.certificates.presentation-rows', $event) }}" method="POST" class="space-y-4">
                         @csrf
-                        <p class="dash-text text-xs font-medium m-0 dash-panel rounded-lg px-3 py-2.5"><strong class="dash-title">Título do trabalho:</strong> uma linha apenas; obrigatório quando a situação for <strong>Apresentado</strong>.</p>
                         <div class="space-y-4 max-h-[min(40rem,62svh)] overflow-y-auto overscroll-y-contain rounded-2xl border border-slate-200/60 bg-gradient-to-b from-slate-50/70 to-white p-3 sm:p-4 shadow-inner">
                             @foreach($presentationWorks as $w)
                                 @php $idx = $loop->index; @endphp
@@ -207,23 +205,6 @@
                                         </div>
                                     </div>
                                     <div class="p-4 sm:p-5 space-y-4 bg-white">
-                                        <div class="space-y-1.5">
-                                            @php $__titleNeedsStar = $__att === WorkPresentation::ATTENDANCE_APRESENTADO; @endphp
-                                            <label for="cert-title-{{ $w->id }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                                Título do trabalho
-                                                @if ($__titleNeedsStar)
-                                                    <abbr title="obrigatório quando Apresentado" class="text-red-600 no-underline font-bold cursor-help">*</abbr>
-                                                @endif
-                                            </label>
-                                            <p class="text-[11px] text-slate-500 m-0 leading-snug">Mesmo texto institucional do trabalho, sem quebras de linha.</p>
-                                            @php
-                                                $__titleOld = old('rows.'.$idx.'.certificate_presentation_title', $w->certificate_presentation_title);
-                                                $__titleOld = is_string($__titleOld) && $__titleOld !== ''
-                                                    ? trim(preg_replace('/\s+/u', ' ', preg_replace('/[\r\n\t]+/', ' ', $__titleOld)))
-                                                    : '';
-                                            @endphp
-                                            <input id="cert-title-{{ $w->id }}" type="text" name="rows[{{ $idx }}][certificate_presentation_title]" value="{{ $__titleOld }}" maxlength="1200" autocomplete="off" spellcheck="true" placeholder="Ex.: Educação intercultural e tecnologias educacionais nos cursos da área pedagógica" class="certificate-title-upper-input dash-field block w-full min-h-[2.75rem] rounded-xl px-3.5 py-2.5 text-sm">
-                                        </div>
                                         <div class="space-y-1.5 min-w-0">
                                             <label for="cert-pres-{{ $w->id }}" class="block text-xs font-semibold uppercase tracking-wide text-slate-500">Presença na apresentação</label>
                                             <select id="cert-pres-{{ $w->id }}" name="rows[{{ $idx }}][attendance_status]" class="dash-field block w-full min-h-[2.75rem] rounded-xl px-3 py-2.5 text-sm">

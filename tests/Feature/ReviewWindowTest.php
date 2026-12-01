@@ -530,24 +530,27 @@ class ReviewWindowTest extends TestCase
         $this->actingAs($coordinator)
             ->get(route('events.works.index', $event))
             ->assertOk()
-            ->assertSee('Editar tipo')
+            ->assertSee('Editar título e tipo')
             ->assertSee('Relatório Técnico')
             ->assertSee('Resumo Simples');
 
         $this->actingAs($author)
             ->patch(route('works.type.update', $work), [
+                'title' => 'Novo titulo',
                 'work_type' => Work::TYPE_RESUMO_SIMPLES,
             ])
             ->assertForbidden();
 
         $this->actingAs($coordinator)
             ->patch(route('works.type.update', $work), [
+                'title' => 'Titulo corrigido',
                 'work_type' => 'tipo-inexistente',
             ])
             ->assertSessionHasErrors('work_type');
 
         $this->actingAs($coordinator)
             ->patch(route('works.type.update', $work), [
+                'title' => '  Titulo   corrigido  ',
                 'work_type' => Work::TYPE_RESUMO_SIMPLES,
             ])
             ->assertRedirect()
@@ -555,7 +558,8 @@ class ReviewWindowTest extends TestCase
 
         $work->refresh();
         $this->assertSame(Work::TYPE_RESUMO_SIMPLES, $work->work_type);
-        $this->assertSame('Relatorio enviado pelo participante', $work->title);
+        $this->assertSame('Titulo corrigido', $work->title);
+        $this->assertSame('Titulo corrigido', $work->certificate_presentation_title);
     }
 
     public function test_linking_the_coordinator_replaces_other_reviewers(): void

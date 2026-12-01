@@ -993,7 +993,7 @@
                                     <a class="text-emerald-800 underline font-medium" href="{{ route('events.presentations.manage', $work->event_id) }}">Organizar local, data e horário das apresentações dos trabalhos aceitos</a>
                                     <span class="text-emerald-900/90">. Use o painel do evento para ver todos os trabalhos neste estágio.</span>
                                     @if($work->presentation && in_array($work->status, [\App\Models\Work::STATUS_SCHEDULED, \App\Models\Work::STATUS_PRESENTED, \App\Models\Work::STATUS_ABSENT], true))
-                                        <span class="block mt-1.5 text-emerald-900/90">A <strong class="font-semibold text-emerald-950">presença na apresentação</strong>, a CH e o título no certificado são registrados em <a href="{{ route('events.certificates.index', $work->event_id) }}" class="font-semibold text-emerald-950 underline">Certificados e presença</a>.</span>
+                                        <span class="block mt-1.5 text-emerald-900/90">A <strong class="font-semibold text-emerald-950">presença na apresentação</strong> é registrada em <a href="{{ route('events.certificates.index', $work->event_id) }}" class="font-semibold text-emerald-950 underline">Certificados e presença</a>. O título é editado na lista de trabalhos.</span>
                                     @endif
                                 </li>
                                 <li>

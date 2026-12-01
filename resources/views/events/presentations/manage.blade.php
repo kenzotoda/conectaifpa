@@ -25,7 +25,7 @@
         <h1 class="dash-title text-2xl font-bold m-0">Cronograma de apresentações</h1>
         <p class="dash-text text-sm mt-2 m-0 max-w-3xl">
             Esta página lista somente <strong class="dash-title">trabalhos já aceitos na decisão final</strong>, com versão válida definida, incluindo os aprovados após correção. Cada bloco abaixo é um trabalho distinto. Para salvar, é <strong class="dash-title">obrigatório</strong> informar <strong class="dash-title">início e fim</strong> da apresentação (dentro do período do evento), o <strong class="dash-title">tipo</strong> e o <strong class="dash-title">local ou link</strong>. Só o nome da sessão permanece opcional. O agendamento só fica disponível depois que o evento tiver horário de início e de fim.
-            <span class="dash-text block mt-2">A <strong class="dash-title">presença na apresentação</strong> (apresentado ou ausente), a carga horária e o título no certificado ficam na página <a href="{{ route('events.certificates.index', $event) }}" class="dash-link font-semibold underline underline-offset-2">Certificados e presença</a> do evento, não nesta tela.</span>
+            <span class="dash-text block mt-2">A <strong class="dash-title">presença na apresentação</strong> (apresentado ou ausente) fica na página <a href="{{ route('events.certificates.index', $event) }}" class="dash-link font-semibold underline underline-offset-2">Certificados e presença</a>. O título do trabalho é editado na lista de trabalhos.</span>
         </p>
         @if ($totalWorks > 0)
             <div class="flex flex-wrap items-center gap-2 mt-4">

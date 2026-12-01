@@ -365,16 +365,26 @@ class WorkController extends Controller
         $allowed = array_values(array_unique($allowed));
 
         $data = $request->validate([
+            'title' => ['required', 'string', 'max:1200'],
             'work_type' => ['required', 'string', 'max:255', Rule::in($allowed)],
         ], [
+            'title.required' => 'Informe o título do trabalho.',
+            'title.max' => 'O título do trabalho pode ter no máximo 1200 caracteres.',
             'work_type.required' => 'Selecione o tipo de trabalho.',
             'work_type.in' => 'Tipo de trabalho inválido.',
         ]);
 
+        $title = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\r\n\t]+/', ' ', $data['title'])) ?? '');
+        if ($title === '') {
+            return back()->withErrors(['title' => 'Informe o título do trabalho.'])->withInput();
+        }
+
+        $work->certificate_presentation_title = $title;
+        $work->title = mb_strlen($title) <= 255 ? $title : mb_substr($title, 0, 255);
         $work->work_type = $data['work_type'];
         $work->save();
 
-        return back()->with('msg', 'Tipo do trabalho atualizado.');
+        return back()->with('msg', 'Título e tipo do trabalho atualizados.');
     }
 
     public function edit($workId)

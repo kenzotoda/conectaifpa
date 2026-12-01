@@ -268,7 +268,7 @@ class Work extends Model
      */
     public function listTitle(bool $includeCoordinatorNumber = false): string
     {
-        $raw = trim((string) ($this->title ?? ''));
+        $raw = $this->coordinatorTitle();
         if ($raw !== '') {
             return $raw;
         }
@@ -285,7 +285,7 @@ class Work extends Model
      */
     public function listTitleCompact(bool $includeCoordinatorNumber = false): string
     {
-        $raw = trim((string) ($this->title ?? ''));
+        $raw = $this->coordinatorTitle();
         if ($raw !== '') {
             return $raw;
         }
@@ -296,19 +296,13 @@ class Work extends Model
     }
 
     /**
-     * Texto do trabalho no certificado de apresentação e na validação: preferencialmente uma linha, definido na tela de certificados (seção 4),
-     * depois o título da submissão; se vazios, apenas o rótulo do tipo (sem prefixo "Submissão:").
+     * Texto do trabalho no certificado de apresentação: título definido pelo coordenador, depois o da submissão; se vazios, o rótulo do tipo.
      */
     public function displayTitleForPresentationCertificate(): string
     {
-        foreach ([$this->certificate_presentation_title, $this->title] as $candidate) {
-            $t = trim((string) ($candidate ?? ''));
-            if ($t !== '') {
-                return $t;
-            }
-        }
+        $title = $this->coordinatorTitle();
 
-        return $this->listTitleCompact(false);
+        return $title !== '' ? $title : $this->listTitleCompact(false);
     }
 
     public function certificateWorkTypeLabel(): string
@@ -348,6 +342,18 @@ class Work extends Model
     public function defaultCertificatePresentationTitleForCoordinatorForm(): string
     {
         return trim((string) ($this->certificate_presentation_title ?? ''));
+    }
+
+    public function coordinatorTitle(): string
+    {
+        foreach ([$this->certificate_presentation_title, $this->title] as $candidate) {
+            $title = trim((string) ($candidate ?? ''));
+            if ($title !== '') {
+                return $title;
+            }
+        }
+
+        return '';
     }
 
     public function event()

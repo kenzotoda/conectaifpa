@@ -409,10 +409,11 @@
                                                 class="dash-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
                                                 data-work-type-edit
                                                 data-work-title="{{ $work->listTitleCompact(true) }}"
+                                                data-work-name="{{ $work->coordinatorTitle() }}"
                                                 data-work-type="{{ $work->work_type }}"
                                                 data-update-url="{{ route('works.type.update', $work) }}">
                                             <ion-icon name="create-outline" class="text-base"></ion-icon>
-                                            Editar tipo
+                                            Editar título e tipo
                                         </button>
                                     </div>
                                 </td>
@@ -431,6 +432,9 @@
                     $workTypeOptions[$listedWork->work_type] = $workTypeOptions[$listedWork->work_type] ?? $listedWork->work_type;
                 }
             @endphp
+            @error('title')
+                <p class="text-sm text-red-600 mt-3 m-0">{{ $message }}</p>
+            @enderror
             @error('work_type')
                 <p class="text-sm text-red-600 mt-3 m-0">{{ $message }}</p>
             @enderror
@@ -438,9 +442,11 @@
                 <form method="POST" id="work-type-form" class="dash-card rounded-2xl p-5 sm:p-6 m-0">
                     @csrf
                     @method('PATCH')
-                    <h3 id="work-type-modal-title" class="dash-title font-semibold text-lg m-0">Editar tipo do trabalho</h3>
+                    <h3 id="work-type-modal-title" class="dash-title font-semibold text-lg m-0">Editar título e tipo</h3>
                     <p id="work-type-modal-work" class="text-sm text-slate-600 mt-2 mb-4"></p>
-                    <label for="work-type-select" class="block text-sm font-medium text-slate-700 mb-2">Tipo do trabalho</label>
+                    <label for="work-title-input" class="block text-sm font-medium text-slate-700 mb-2">Título do trabalho</label>
+                    <input id="work-title-input" name="title" type="text" maxlength="1200" required class="dash-field w-full px-4 py-3 rounded-xl outline-none" placeholder="Título que aparece na lista e no certificado">
+                    <label for="work-type-select" class="block text-sm font-medium text-slate-700 mb-2 mt-4">Tipo do trabalho</label>
                     <select id="work-type-select" name="work_type" class="dash-field w-full px-4 py-3 rounded-xl outline-none" required>
                         @foreach($workTypeOptions as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
@@ -474,8 +480,9 @@
                     const modal = document.getElementById('work-type-modal');
                     const form = document.getElementById('work-type-form');
                     const select = document.getElementById('work-type-select');
+                    const titleInput = document.getElementById('work-title-input');
                     const workLabel = document.getElementById('work-type-modal-work');
-                    if (!modal || !form || !select || !workLabel) {
+                    if (!modal || !form || !select || !titleInput || !workLabel) {
                         return;
                     }
 
@@ -494,6 +501,7 @@
                             select.appendChild(option);
                         }
                         select.value = current;
+                        titleInput.value = button.getAttribute('data-work-name') || '';
                         workLabel.textContent = button.getAttribute('data-work-title') || '';
                         modal.showModal();
                     });

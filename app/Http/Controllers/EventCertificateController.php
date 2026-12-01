@@ -144,17 +144,24 @@ class EventCertificateController extends Controller
                 WorkPresentation::ATTENDANCE_APRESENTADO,
                 WorkPresentation::ATTENDANCE_AUSENTE,
             ])],
-            'rows.*.certificate_presentation_title' => ['nullable', 'string', 'max:1200'],
         ]);
 
+        $worksById = Work::query()
+            ->where('event_id', $event->id)
+            ->whereIn('id', collect($data['rows'])->pluck('work_id'))
+            ->get()
+            ->keyBy('id');
+
         foreach ($data['rows'] as $idx => $row) {
-            if (($row['attendance_status'] ?? '') === WorkPresentation::ATTENDANCE_APRESENTADO) {
-                $titleTrim = trim((string) ($this->normalizePresentationTitleSingleLine((string) ($row['certificate_presentation_title'] ?? ''))));
-                if ($titleTrim === '') {
-                    throw ValidationException::withMessages([
-                        "rows.$idx.certificate_presentation_title" => 'Informe o título do trabalho quando a presença na apresentação for “Apresentado”.',
-                    ]);
-                }
+            if (($row['attendance_status'] ?? '') !== WorkPresentation::ATTENDANCE_APRESENTADO) {
+                continue;
+            }
+
+            $listed = $worksById->get($row['work_id']);
+            if ($listed && $listed->coordinatorTitle() === '') {
+                throw ValidationException::withMessages([
+                    "rows.$idx.attendance_status" => 'Defina o título deste trabalho na lista de trabalhos, em Editar título e tipo, antes de marcar como Apresentado.',
+                ]);
             }
         }
 
@@ -189,10 +196,6 @@ class EventCertificateController extends Controller
                 $work->status = Work::STATUS_ABSENT;
             }
 
-            $work->certificate_presentation_title = $this->normalizePresentationTitleSingleLine(
-                (string) ($row['certificate_presentation_title'] ?? '')
-            );
-
             $work->save();
 
             $updated++;
@@ -200,7 +203,7 @@ class EventCertificateController extends Controller
 
         return back()->with([
             'msg' => $updated > 0
-                ? "Gravado com sucesso. {$updated} trabalho(s) atualizado(s): título e presença."
+                ? "Gravado com sucesso. {$updated} trabalho(s) atualizado(s): presença."
                 : 'Nenhum cartão foi atualizado. Confira se o status da submissão permite edição ou se os dados já estavam iguais.',
             'saved_ok' => $updated > 0,
         ]);
@@ -787,8 +790,8 @@ class EventCertificateController extends Controller
             $status = $pres->attendance_status;
 
             if ($status === WorkPresentation::ATTENDANCE_APRESENTADO) {
-                if (trim((string) ($work->certificate_presentation_title ?? '')) === '') {
-                    return 'Para cada trabalho como «Apresentado», preencha o título no certificado e clique em «Salvar presença dos trabalhos» antes de gerar.';
+                if ($work->coordinatorTitle() === '') {
+                    return 'Para cada trabalho como «Apresentado», defina o título na lista de trabalhos, em Editar título e tipo, antes de gerar.';
                 }
 
                 $presenterId = $this->presentationMainPresenterUserId($work);
@@ -928,13 +931,6 @@ class EventCertificateController extends Controller
         }
 
         return true;
-    }
-
-    private function normalizePresentationTitleSingleLine(string $raw): ?string
-    {
-        $collapsed = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\r\n\t]+/', ' ', $raw)));
-
-        return $collapsed === '' ? null : $collapsed;
     }
 
     private function authorizeCoordinator(Event $event): void

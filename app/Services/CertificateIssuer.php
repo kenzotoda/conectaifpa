@@ -340,7 +340,7 @@ class CertificateIssuer
             return false;
         }
 
-        if (trim((string) ($work->certificate_presentation_title ?? '')) === '') {
+        if ($work->coordinatorTitle() === '') {
             return false;
         }
 

@@ -29,10 +29,10 @@
             </div>
 
             @if ($users->isNotEmpty())
-                <a href="/events/{{ $event->id }}/export-csv"
+                <a href="{{ route('events.registered.export', $event) }}"
                    class="dash-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline shrink-0 transition-colors">
-                    <ion-icon name="download-outline" class="text-lg"></ion-icon>
-                    Exportar CSV
+                    <ion-icon name="download-outline" class="text-lg" aria-hidden="true"></ion-icon>
+                    Exportar Excel
                 </a>
             @endif
         </div>

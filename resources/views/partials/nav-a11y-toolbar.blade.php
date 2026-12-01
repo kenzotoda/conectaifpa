@@ -23,7 +23,7 @@
         >A−</button>
         <span
             data-a11y-target="font-label"
-            class="a11y-font-label nav-a11y-label px-1 text-[10px] sm:text-xs font-medium min-w-[2.75rem] text-center tabular-nums {{ $isDrawer ? 'inline' : 'hidden sm:inline' }}"
+            class="a11y-font-label nav-a11y-label px-1 text-[10px] sm:text-xs font-medium min-w-[2.75rem] text-center tabular-nums {{ $isDrawer ? 'inline' : 'hidden xl:inline' }}"
             aria-live="polite"
         >Padrão</span>
         <button

@@ -21,6 +21,14 @@
                 @csrf
 
                 <div>
+                    <label for="work-title" class="dash-title block text-sm font-medium mb-2">Título do trabalho</label>
+                    <input id="work-title" name="title" type="text" maxlength="1200" required
+                           value="{{ old('title') }}"
+                           placeholder="Título que identifica o trabalho"
+                           class="dash-field w-full px-4 py-3 rounded-xl outline-none">
+                </div>
+
+                <div>
                     <label class="dash-title block text-sm font-medium mb-2">Tipo de trabalho</label>
                     <select name="work_type" required
                             class="dash-field w-full px-4 py-3 rounded-xl outline-none">

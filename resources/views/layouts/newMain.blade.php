@@ -25,7 +25,7 @@
     <header class="site-header sticky top-0 z-50">
         <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {{-- Mobile: logo + hambúrguer. Acessibilidade no painel #mobile-menu. --}}
-            <div class="site-header-bar flex flex-wrap items-center justify-between gap-x-3 gap-y-2 min-w-0 w-full min-h-16 py-2">
+            <div class="site-header-bar flex items-center justify-between gap-x-3 min-w-0 w-full min-h-16 py-2">
                 <div class="site-header-brand flex items-center gap-3 sm:gap-5 min-w-0">
                     <a href="/" class="flex items-center gap-2 sm:gap-2.5 no-underline group min-w-0 shrink-0">
                         @include('partials.brand-mark', ['class' => 'w-9 h-9 sm:w-10 sm:h-10'])
@@ -37,7 +37,7 @@
                 </div>
 
                 <!-- Desktop Navigation -->
-                <div class="site-nav-desktop hidden flex-wrap items-center justify-end gap-1 xl:gap-2">
+                <div class="site-nav-desktop hidden items-center justify-end gap-1 xl:gap-2">
                     <a href="/#eventos"
                        class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
                         Eventos
@@ -48,13 +48,15 @@
                     </a>
 
                     @auth
-                        <a href="{{ route('profile.show') }}"
-                           class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
-                            Minha conta
-                        </a>
+                        @unless((auth()->user()->isCoordinator() && auth()->user()->canAccessReviewerArea()) || auth()->user()->isParticipant())
+                            <a href="{{ route('profile.show') }}"
+                               class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
+                                Minha conta
+                            </a>
+                        @endunless
                         @if(auth()->user()->isCoordinator())
                             @if(auth()->user()->canAccessReviewerArea())
-                                <details class="relative">
+                                <details class="site-nav-menu relative">
                                     <summary class="site-nav-link list-none whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
                                         Área do coordenador
                                         <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
@@ -74,6 +76,10 @@
                                                 Meus certificados
                                             </a>
                                         @endif
+                                        <a href="{{ route('profile.show') }}"
+                                           class="site-nav-link block px-3 py-2 text-sm transition-colors">
+                                            Minha conta
+                                        </a>
                                     </div>
                                 </details>
                             @else
@@ -90,8 +96,8 @@
                             @endif
                         @endif
                         @if(auth()->user()->isParticipant())
-                            <details class="relative">
-                                <summary class="site-nav-link list-none px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
+                            <details class="site-nav-menu relative">
+                                <summary class="site-nav-link list-none whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
                                     Área do participante
                                     <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
                                 </summary>
@@ -108,6 +114,10 @@
                                        class="site-nav-link block px-3 py-2 text-sm transition-colors">
                                         Certificados
                                     </a>
+                                    <a href="{{ route('profile.show') }}"
+                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
+                                        Minha conta
+                                    </a>
                                 </div>
                             </details>
                         @endif
@@ -122,7 +132,7 @@
                             </a>
                         @endif
                         @if(auth()->user()->isReviewer())
-                            <details class="relative">
+                            <details class="site-nav-menu relative">
                                 <summary class="site-nav-link list-none px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
                                     Área do avaliador
                                     <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>

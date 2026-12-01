@@ -201,7 +201,51 @@ class EventAudienceCapacityTest extends TestCase
             ->assertSee($external->name)
             ->assertSee('/ 3')
             ->assertSee('/ 1')
-            ->assertSee('Ações');
+            ->assertSee('Ações')
+            ->assertSee('Exportar Excel');
+    }
+
+    public function test_coordinator_exports_registered_participants_as_spreadsheet(): void
+    {
+        $coordinator = User::factory()->create();
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'title' => 'Semana de Tecnologia',
+        ]);
+        $internal = $this->makeParticipant(false);
+        $internal->update(['name' => 'Aluno IFPA', 'matricula' => '2024001', 'curso' => 'Informática']);
+        $external = $this->makeParticipant(true);
+        $external->update(['name' => 'Visitante Externo', 'institution' => 'Universidade Exemplo']);
+        $event->users()->attach([$internal->id, $external->id]);
+
+        $response = $this->actingAs($coordinator)->get(route('events.registered.export', $event));
+        $response->assertOk();
+
+        $binary = $response->getContent();
+        $disposition = (string) $response->headers->get('content-disposition');
+        $contentType = (string) $response->headers->get('content-type');
+        $sheet = str_starts_with($binary, 'PK')
+            ? $this->worksheetXml($binary)
+            : $binary;
+
+        $this->assertTrue(
+            str_contains($contentType, 'spreadsheetml.sheet') || str_contains($contentType, 'application/vnd.ms-excel')
+        );
+        $this->assertTrue(
+            str_contains($disposition, 'inscritos-semana-de-tecnologia.xlsx')
+            || str_contains($disposition, 'inscritos-semana-de-tecnologia.xls')
+        );
+        $this->assertStringContainsString('Nome', $sheet);
+        $this->assertStringContainsString('E-mail', $sheet);
+        $this->assertStringContainsString('Categoria', $sheet);
+        $this->assertStringContainsString('Curso / área / setor', $sheet);
+        $this->assertStringContainsString('Aluno IFPA', $sheet);
+        $this->assertStringContainsString('Visitante Externo', $sheet);
+        $this->assertStringContainsString('IFPA - Belém', $sheet);
+        $this->assertStringNotContainsString('Ações', $sheet);
+        $this->assertStringNotContainsString('Bloqueada', $sheet);
+
+        $this->actingAs($internal)->get(route('events.registered.export', $event))->assertForbidden();
     }
 
     public function test_finalized_event_keeps_the_participant_list_and_hides_removal(): void
@@ -302,6 +346,20 @@ class EventAudienceCapacityTest extends TestCase
         return $this->actingAs($user)
             ->from('/events/'.$event->id)
             ->post('/events/join/'.$event->id);
+    }
+
+    private function worksheetXml(string $binary): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'xlsx-test');
+        file_put_contents($path, $binary);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($path);
+        $this->assertIsString($sheet);
+
+        return $sheet;
     }
 
     private function makeParticipant(bool $external): User

@@ -308,7 +308,16 @@
             @endif
         </div>
 
-        <h2 class="dash-title font-semibold text-lg mb-3">Trabalhos</h2>
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-3">
+            <h2 class="dash-title font-semibold text-lg m-0">Trabalhos</h2>
+            @unless($works->isEmpty())
+                <a href="{{ route('events.works.export', $event) }}"
+                   class="dash-btn-secondary inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold no-underline self-start">
+                    <ion-icon name="download-outline" aria-hidden="true"></ion-icon>
+                    Exportar Excel
+                </a>
+            @endunless
+        </div>
 
         @if($works->isEmpty())
             <div class="dash-card rounded-2xl p-8 text-center">
@@ -333,7 +342,23 @@
                     <tbody class="divide-y divide-slate-200">
                         @php $workSequence = 0; @endphp
                         @foreach($works as $work)
-                            @php $workSequence++; @endphp
+                            @php
+                                $workSequence++;
+                                $coauthorPayload = $work->authors
+                                    ->filter(fn ($author) => ! $author->is_main_author)
+                                    ->sortBy('author_order')
+                                    ->map(fn ($author) => [
+                                        'author_name' => $author->author_name,
+                                        'author_email' => $author->author_email ?? '',
+                                        'institution' => $author->institution ?? '',
+                                    ])
+                                    ->values()
+                                    ->all();
+                                $mainAuthorLabel = $work->submitter->name ?? 'não informado';
+                                if ($work->submitter?->email) {
+                                    $mainAuthorLabel .= ' ('.$work->submitter->email.')';
+                                }
+                            @endphp
                             <tr class="hover:bg-slate-50/80 align-middle">
                                 <td data-label="ID" class="px-3 py-3 text-slate-500 font-mono whitespace-nowrap" data-order="{{ $workSequence }}">#{{ $workSequence }}</td>
                                 <td data-label="Trabalho" class="px-3 py-3 font-medium text-slate-900">
@@ -408,12 +433,15 @@
                                         <button type="button"
                                                 class="dash-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
                                                 data-work-type-edit
+                                                data-work-id="{{ $work->id }}"
                                                 data-work-title="{{ $work->listTitleCompact(true) }}"
                                                 data-work-name="{{ $work->coordinatorTitle() }}"
                                                 data-work-type="{{ $work->work_type }}"
+                                                data-main-author="{{ $mainAuthorLabel }}"
+                                                data-coauthors="@json($coauthorPayload)"
                                                 data-update-url="{{ route('works.type.update', $work) }}">
                                             <ion-icon name="create-outline" class="text-base"></ion-icon>
-                                            Editar título e tipo
+                                            Editar trabalho
                                         </button>
                                     </div>
                                 </td>
@@ -431,33 +459,84 @@
                 foreach ($works as $listedWork) {
                     $workTypeOptions[$listedWork->work_type] = $workTypeOptions[$listedWork->work_type] ?? $listedWork->work_type;
                 }
+                $reopenWork = null;
+                $workEditRestore = null;
+                $reopenId = (int) old('editing_work_id');
+                if ($reopenId > 0) {
+                    $reopenWork = $works->firstWhere('id', $reopenId);
+                }
+                if ($reopenWork) {
+                    $workEditRestore = [
+                        'id' => $reopenWork->id,
+                        'update_url' => route('works.type.update', $reopenWork),
+                        'title' => old('title', $reopenWork->coordinatorTitle()),
+                        'work_type' => old('work_type', $reopenWork->work_type),
+                        'label' => $reopenWork->listTitleCompact(true),
+                        'main_author' => trim(($reopenWork->submitter->name ?? 'não informado').($reopenWork->submitter?->email ? ' ('.$reopenWork->submitter->email.')' : '')),
+                        'coauthors' => old('coauthors_manual', []),
+                    ];
+                }
             @endphp
-            @error('title')
-                <p class="text-sm text-red-600 mt-3 m-0">{{ $message }}</p>
-            @enderror
-            @error('work_type')
-                <p class="text-sm text-red-600 mt-3 m-0">{{ $message }}</p>
-            @enderror
+            @include('partials.event-form-remove-button-styles')
             <dialog id="work-type-modal" aria-labelledby="work-type-modal-title">
-                <form method="POST" id="work-type-form" class="dash-card rounded-2xl p-5 sm:p-6 m-0">
+                <form method="POST" id="work-type-form" class="dash-card rounded-2xl p-4 sm:p-6 m-0" autocomplete="off">
                     @csrf
                     @method('PATCH')
-                    <h3 id="work-type-modal-title" class="dash-title font-semibold text-lg m-0">Editar título e tipo</h3>
-                    <p id="work-type-modal-work" class="text-sm text-slate-600 mt-2 mb-4"></p>
-                    <label for="work-title-input" class="block text-sm font-medium text-slate-700 mb-2">Título do trabalho</label>
-                    <input id="work-title-input" name="title" type="text" maxlength="1200" required class="dash-field w-full px-4 py-3 rounded-xl outline-none" placeholder="Título que aparece na lista e no certificado">
-                    <label for="work-type-select" class="block text-sm font-medium text-slate-700 mb-2 mt-4">Tipo do trabalho</label>
-                    <select id="work-type-select" name="work_type" class="dash-field w-full px-4 py-3 rounded-xl outline-none" required>
-                        @foreach($workTypeOptions as $value => $label)
-                            <option value="{{ $value }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <div class="flex items-center justify-end gap-2 mt-5">
-                        <button type="button" data-work-type-cancel class="dash-btn-secondary px-4 py-2 rounded-lg text-sm font-semibold">Cancelar</button>
-                        <button type="submit" class="dash-btn px-4 py-2 rounded-lg text-sm font-semibold">Salvar</button>
+                    <input type="hidden" name="editing_work_id" id="editing-work-id" value="">
+                    <h3 id="work-type-modal-title" class="dash-title font-semibold text-lg sm:text-xl m-0">Editar trabalho</h3>
+                    <p id="work-type-modal-work" class="text-sm text-slate-600 mt-2 mb-4 break-words"></p>
+                    @if($reopenWork && $errors->any())
+                        <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+                            <ul class="m-0 pl-4 space-y-1">
+                                @foreach($errors->all() as $message)
+                                    <li>{{ $message }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div>
+                            <label for="work-title-input" class="block text-sm font-medium text-slate-700 mb-2">Título do trabalho</label>
+                            <input id="work-title-input" name="title" type="text" maxlength="1200" required class="dash-field w-full px-4 py-3 rounded-xl outline-none" placeholder="Título que aparece na lista e no certificado">
+                        </div>
+                        <div>
+                            <label for="work-type-select" class="block text-sm font-medium text-slate-700 mb-2">Tipo do trabalho</label>
+                            <select id="work-type-select" name="work_type" class="dash-field w-full px-4 py-3 rounded-xl outline-none" required>
+                                @foreach($workTypeOptions as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                        <p class="text-xs font-medium uppercase tracking-wide text-slate-500 m-0">Autor principal</p>
+                        <p id="work-main-author" class="text-sm font-medium text-slate-900 mt-1 mb-0 break-words"></p>
+                        <p class="text-xs text-slate-500 mt-1 mb-0">O autor principal permanece o mesmo. Aqui dá para alterar título, tipo e coautores.</p>
+                    </div>
+                    <div class="mt-5">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-slate-800 m-0">Coautores</p>
+                                <p class="text-xs text-slate-500 mt-1 mb-0">Informe o e-mail de um participante cadastrado. Você pode incluir ou remover coautores, até 15.</p>
+                            </div>
+                            <button type="button" id="add-work-coauthor"
+                                    class="dash-btn-secondary inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold self-start">
+                                <ion-icon name="person-add-outline" aria-hidden="true"></ion-icon>
+                                Adicionar coautor
+                            </button>
+                        </div>
+                        <div id="work-coauthors-list" class="space-y-3 mt-3"></div>
+                        <p id="work-coauthors-empty" class="text-sm text-slate-500 mt-3 mb-0">Nenhum coautor informado.</p>
+                    </div>
+                    <div class="work-edit-actions flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 mt-5">
+                        <button type="button" data-work-type-cancel class="dash-btn-secondary w-full sm:w-auto px-4 py-2.5 rounded-lg text-sm font-semibold">Cancelar</button>
+                        <button type="submit" class="dash-btn w-full sm:w-auto px-4 py-2.5 rounded-lg text-sm font-semibold">Salvar</button>
                     </div>
                 </form>
             </dialog>
+            @if($workEditRestore)
+                <script type="application/json" id="work-edit-restore">@json($workEditRestore)</script>
+            @endif
             <style>
                 .works-row-actions {
                     display: flex;
@@ -468,11 +547,37 @@
                 #work-type-modal {
                     border: 0;
                     padding: 0;
-                    width: min(28rem, calc(100vw - 2rem));
+                    width: calc(100vw - 1rem);
+                    max-width: calc(100vw - 1rem);
+                    max-height: calc(100dvh - 1rem);
+                    margin: auto;
                     background: transparent;
+                    overflow: hidden;
                 }
                 #work-type-modal::backdrop {
                     background: rgba(15, 23, 42, 0.45);
+                }
+                #work-type-form {
+                    max-height: calc(100dvh - 1rem);
+                    overflow-y: auto;
+                    -webkit-overflow-scrolling: touch;
+                }
+                #work-type-form .work-edit-actions {
+                    position: sticky;
+                    bottom: 0;
+                    z-index: 1;
+                    padding-top: 0.75rem;
+                    background-color: inherit;
+                }
+                @media (min-width: 768px) {
+                    #work-type-modal {
+                        width: min(64rem, calc(100vw - 3rem));
+                        max-width: calc(100vw - 3rem);
+                        max-height: calc(100dvh - 3rem);
+                    }
+                    #work-type-form {
+                        max-height: calc(100dvh - 3rem);
+                    }
                 }
             </style>
             <script>
@@ -482,18 +587,19 @@
                     const select = document.getElementById('work-type-select');
                     const titleInput = document.getElementById('work-title-input');
                     const workLabel = document.getElementById('work-type-modal-work');
-                    if (!modal || !form || !select || !titleInput || !workLabel) {
+                    const mainAuthor = document.getElementById('work-main-author');
+                    const workIdInput = document.getElementById('editing-work-id');
+                    const list = document.getElementById('work-coauthors-list');
+                    const emptyState = document.getElementById('work-coauthors-empty');
+                    const addButton = document.getElementById('add-work-coauthor');
+                    const maxCoauthors = 15;
+                    if (!modal || !form || !select || !titleInput || !workLabel || !mainAuthor || !workIdInput || !list || !addButton) {
                         return;
                     }
 
-                    document.addEventListener('click', (event) => {
-                        const button = event.target.closest('[data-work-type-edit]');
-                        if (!button) {
-                            return;
-                        }
+                    const fieldClass = 'dash-field w-full px-3 py-2 rounded-lg text-sm outline-none';
 
-                        const current = button.getAttribute('data-work-type') || '';
-                        form.action = button.getAttribute('data-update-url') || '';
+                    function ensureOption(current) {
                         if (current && !select.querySelector('option[value="' + CSS.escape(current) + '"]')) {
                             const option = document.createElement('option');
                             option.value = current;
@@ -501,9 +607,142 @@
                             select.appendChild(option);
                         }
                         select.value = current;
+                    }
+
+                    function refreshCoauthorState() {
+                        const count = list.querySelectorAll('.coauthor-row').length;
+                        list.querySelectorAll('.coauthor-row').forEach(function (row, idx) {
+                            row.querySelectorAll('[name]').forEach(function (input) {
+                                input.name = input.name.replace(/coauthors_manual\[\d+\]/, 'coauthors_manual[' + idx + ']');
+                            });
+                        });
+                        if (emptyState) {
+                            emptyState.hidden = count > 0;
+                        }
+                        const full = count >= maxCoauthors;
+                        addButton.disabled = full;
+                        addButton.classList.toggle('opacity-50', full);
+                        addButton.classList.toggle('cursor-not-allowed', full);
+                    }
+
+                    function buildCoauthorRow(data) {
+                        const row = data || {};
+                        const idx = list.querySelectorAll('.coauthor-row').length;
+                        const wrap = document.createElement('div');
+                        wrap.className = 'coauthor-row account-lookup dash-panel p-3 rounded-xl space-y-2';
+
+                        const top = document.createElement('div');
+                        top.className = 'flex justify-end';
+                        const remove = document.createElement('button');
+                        remove.type = 'button';
+                        remove.className = 'btn-form-remove btn-remove-coauthor';
+                        remove.innerHTML = '<ion-icon name="trash-outline" aria-hidden="true"></ion-icon> Remover';
+                        top.appendChild(remove);
+
+                        const grid = document.createElement('div');
+                        grid.className = 'grid grid-cols-1 sm:grid-cols-3 gap-2 items-start';
+
+                        const emailWrap = document.createElement('div');
+                        const email = document.createElement('input');
+                        email.type = 'email';
+                        email.name = 'coauthors_manual[' + idx + '][author_email]';
+                        email.placeholder = 'E-mail do participante';
+                        email.setAttribute('data-lookup-role', 'participant');
+                        email.autocomplete = 'off';
+                        email.className = 'account-lookup-email ' + fieldClass;
+                        email.value = row.author_email || '';
+                        const status = document.createElement('p');
+                        status.className = 'account-lookup-status dash-muted text-xs mt-1 m-0';
+                        emailWrap.append(email, status);
+
+                        const name = document.createElement('input');
+                        name.type = 'text';
+                        name.name = 'coauthors_manual[' + idx + '][author_name]';
+                        name.placeholder = 'Nome';
+                        name.readOnly = true;
+                        name.className = 'account-lookup-name ' + fieldClass + ' bg-slate-50 cursor-not-allowed';
+                        name.value = row.author_name || '';
+
+                        const institution = document.createElement('input');
+                        institution.type = 'text';
+                        institution.name = 'coauthors_manual[' + idx + '][institution]';
+                        institution.placeholder = 'Instituição / curso';
+                        institution.readOnly = true;
+                        institution.className = 'account-lookup-extra ' + fieldClass + ' bg-slate-50 cursor-not-allowed';
+                        institution.value = row.institution || '';
+
+                        grid.append(emailWrap, name, institution);
+                        wrap.append(top, grid);
+                        return wrap;
+                    }
+
+                    function renderCoauthors(rows) {
+                        list.replaceChildren();
+                        const items = Array.isArray(rows) ? rows : [];
+                        items.slice(0, maxCoauthors).forEach(function (row) {
+                            if (!row || typeof row !== 'object') {
+                                return;
+                            }
+                            const email = String(row.author_email || '').trim();
+                            const name = String(row.author_name || '').trim();
+                            const institution = String(row.institution || '').trim();
+                            if (email === '' && name === '' && institution === '') {
+                                return;
+                            }
+                            list.appendChild(buildCoauthorRow(row));
+                        });
+                        refreshCoauthorState();
+                    }
+
+                    function openFromButton(button) {
+                        const current = button.getAttribute('data-work-type') || '';
+                        form.action = button.getAttribute('data-update-url') || '';
+                        workIdInput.value = button.getAttribute('data-work-id') || '';
+                        ensureOption(current);
                         titleInput.value = button.getAttribute('data-work-name') || '';
                         workLabel.textContent = button.getAttribute('data-work-title') || '';
-                        modal.showModal();
+                        mainAuthor.textContent = button.getAttribute('data-main-author') || 'não informado';
+                        let coauthors = [];
+                        try {
+                            coauthors = JSON.parse(button.getAttribute('data-coauthors') || '[]');
+                        } catch (error) {
+                            coauthors = [];
+                        }
+                        renderCoauthors(coauthors);
+                        if (!modal.open) {
+                            modal.showModal();
+                        }
+                    }
+
+                    document.addEventListener('click', (event) => {
+                        const button = event.target.closest('[data-work-type-edit]');
+                        if (!button) {
+                            return;
+                        }
+                        openFromButton(button);
+                    });
+
+                    addButton.addEventListener('click', function () {
+                        if (list.querySelectorAll('.coauthor-row').length >= maxCoauthors) {
+                            return;
+                        }
+                        const wrap = buildCoauthorRow();
+                        list.appendChild(wrap);
+                        refreshCoauthorState();
+                        if (typeof window.scrollAddedIntoView === 'function') {
+                            window.scrollAddedIntoView(wrap);
+                        } else {
+                            wrap.querySelector('input')?.focus();
+                        }
+                    });
+
+                    list.addEventListener('click', function (event) {
+                        const button = event.target.closest('.btn-remove-coauthor');
+                        if (!button || !list.contains(button)) {
+                            return;
+                        }
+                        button.closest('.coauthor-row')?.remove();
+                        refreshCoauthorState();
                     });
 
                     modal.querySelector('[data-work-type-cancel]')?.addEventListener('click', () => modal.close());
@@ -512,8 +751,27 @@
                             modal.close();
                         }
                     });
+
+                    const saved = document.getElementById('work-edit-restore');
+                    if (saved) {
+                        let payload = {};
+                        try {
+                            payload = JSON.parse(saved.textContent || '{}');
+                        } catch (error) {
+                            payload = {};
+                        }
+                        form.action = payload.update_url || '';
+                        workIdInput.value = payload.id || '';
+                        ensureOption(payload.work_type || '');
+                        titleInput.value = payload.title || '';
+                        workLabel.textContent = payload.label || '';
+                        mainAuthor.textContent = payload.main_author || 'não informado';
+                        renderCoauthors(payload.coauthors || []);
+                        modal.showModal();
+                    }
                 })();
             </script>
+            @include('partials.account-lookup')
         @endif
     </div>
 </div>

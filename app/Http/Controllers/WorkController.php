@@ -13,6 +13,7 @@ use App\Models\WorkVersion;
 use App\Notifications\WorkSubmitted;
 use App\Services\EventMailer;
 use App\Services\WorkScoreService;
+use App\Support\XlsxWorkbook;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
@@ -133,6 +134,44 @@ class WorkController extends Controller
         ));
     }
 
+    public function exportByEvent($eventId)
+    {
+        $event = Event::findOrFail($eventId);
+
+        if (! auth()->user()?->managesEvent($event)) {
+            abort(403, 'Acesso negado.');
+        }
+
+        $works = Work::with('submitter')
+            ->where('event_id', $event->id)
+            ->orderBy('id')
+            ->get();
+
+        $labels = Work::workTypeLabels();
+        $rows = [['ID', 'TRABALHO', 'AUTOR PRINCIPAL', 'TIPO']];
+        $sequence = 0;
+
+        foreach ($works as $work) {
+            $sequence++;
+            $rows[] = [
+                $sequence,
+                $work->listTitleCompact(true),
+                $work->submitter->name ?? 'não informado',
+                $labels[$work->work_type] ?? (string) $work->work_type,
+            ];
+        }
+
+        $slug = Str::slug((string) $event->title);
+        $sheet = XlsxWorkbook::make('Trabalhos', $rows);
+        $filename = 'trabalhos-'.($slug !== '' ? $slug : 'evento-'.$event->id).'.'.$sheet['extension'];
+
+        return response($sheet['body'], 200, [
+            'Content-Type' => $sheet['mime'],
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
     public function create($eventId)
     {
         $event = Event::findOrFail($eventId);
@@ -149,8 +188,18 @@ class WorkController extends Controller
         $event = Event::findOrFail($eventId);
         $this->ensureCanSubmitToEvent($event);
 
-        $data = $request->validate($this->studentSubmitRules(), $this->messages());
+        $data = $request->validate(array_merge($this->studentSubmitRules(), [
+            'title' => ['required', 'string', 'max:1200'],
+        ]), array_merge($this->messages(), [
+            'title.required' => 'Informe o título do trabalho.',
+            'title.max' => 'O título do trabalho pode ter no máximo 1200 caracteres.',
+        ]));
         $this->ensureAcceptedWorkType($event, $data['work_type']);
+
+        $title = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\r\n\t]+/', ' ', $data['title'])) ?? '');
+        if ($title === '') {
+            return back()->withErrors(['title' => 'Informe o título do trabalho.'])->withInput();
+        }
 
         if (! $request->hasFile('file') || ! $request->file('file')->isValid()) {
             return back()->withErrors(['file' => 'Envie um arquivo válido (PDF, DOC, DOCX ou ODT).'])->withInput();
@@ -161,11 +210,12 @@ class WorkController extends Controller
         $filePath = $this->uploadWorkFile($request->file('file'));
 
         try {
-            $work = DB::transaction(function () use ($data, $event, $filePath, $submitter, $manualCoauthors) {
+            $work = DB::transaction(function () use ($data, $event, $filePath, $submitter, $manualCoauthors, $title) {
                 $work = Work::create([
                     'event_id' => $event->id,
                     'submitter_user_id' => $submitter->id,
-                    'title' => null,
+                    'title' => mb_strlen($title) <= 255 ? $title : mb_substr($title, 0, 255),
+                    'certificate_presentation_title' => $title,
                     'abstract' => null,
                     'work_type' => $data['work_type'],
                     'file_path' => $filePath,
@@ -349,10 +399,14 @@ class WorkController extends Controller
 
     public function updateType(Request $request, $workId)
     {
-        $work = Work::with('event')->findOrFail($workId);
+        $work = Work::with(['event', 'submitter', 'authors'])->findOrFail($workId);
 
         if (! auth()->user()?->managesEvent($work->event)) {
             abort(403, 'Acesso negado.');
+        }
+
+        if (! $work->submitter) {
+            abort(422, 'Este trabalho não tem autor principal.');
         }
 
         $allowed = array_keys(Work::workTypeLabels());
@@ -367,11 +421,16 @@ class WorkController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'max:1200'],
             'work_type' => ['required', 'string', 'max:255', Rule::in($allowed)],
+            'coauthors_manual' => ['nullable', 'array', 'max:15'],
+            'coauthors_manual.*.author_name' => ['nullable', 'string', 'max:255'],
+            'coauthors_manual.*.author_email' => ['nullable', 'email', 'max:255'],
+            'coauthors_manual.*.institution' => ['nullable', 'string', 'max:255'],
         ], [
             'title.required' => 'Informe o título do trabalho.',
             'title.max' => 'O título do trabalho pode ter no máximo 1200 caracteres.',
             'work_type.required' => 'Selecione o tipo de trabalho.',
             'work_type.in' => 'Tipo de trabalho inválido.',
+            'coauthors_manual.max' => 'Informe no máximo 15 coautores.',
         ]);
 
         $title = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\r\n\t]+/', ' ', $data['title'])) ?? '');
@@ -379,12 +438,24 @@ class WorkController extends Controller
             return back()->withErrors(['title' => 'Informe o título do trabalho.'])->withInput();
         }
 
-        $work->certificate_presentation_title = $title;
-        $work->title = mb_strlen($title) <= 255 ? $title : mb_substr($title, 0, 255);
-        $work->work_type = $data['work_type'];
-        $work->save();
+        $mainAuthor = $work->authors->firstWhere('is_main_author', true);
+        $shouldSyncCoauthors = $request->exists('coauthors_manual') || $request->filled('editing_work_id');
+        $manualCoauthors = $shouldSyncCoauthors
+            ? $this->normalizedManualCoauthors($request, $work->submitter, $mainAuthor)
+            : null;
 
-        return back()->with('msg', 'Título e tipo do trabalho atualizados.');
+        DB::transaction(function () use ($work, $title, $data, $manualCoauthors) {
+            $work->certificate_presentation_title = $title;
+            $work->title = mb_strlen($title) <= 255 ? $title : mb_substr($title, 0, 255);
+            $work->work_type = $data['work_type'];
+            $work->save();
+
+            if ($manualCoauthors !== null) {
+                $this->syncCoauthorsPreservingMainAuthor($work, $manualCoauthors);
+            }
+        });
+
+        return back()->with('msg', 'Trabalho atualizado.');
     }
 
     public function edit($workId)
@@ -645,7 +716,7 @@ class WorkController extends Controller
     /**
      * @return list<array{user_id: int, author_name: string, author_email: string, institution: ?string}>
      */
-    private function normalizedManualCoauthors(Request $request, User $submitter): array
+    private function normalizedManualCoauthors(Request $request, User $submitter, ?WorkAuthor $protectedMainAuthor = null): array
     {
         $manual = [];
         $errors = [];
@@ -685,6 +756,16 @@ class WorkController extends Controller
 
                 continue;
             }
+            if ($protectedMainAuthor) {
+                $sameUser = $protectedMainAuthor->user_id && (int) $account->id === (int) $protectedMainAuthor->user_id;
+                $sameEmail = filled($protectedMainAuthor->author_email)
+                    && strcasecmp($account->email, (string) $protectedMainAuthor->author_email) === 0;
+                if ($sameUser || $sameEmail) {
+                    $errors["coauthors_manual.$index.author_email"] = 'O autor principal não pode ser incluído como coautor.';
+
+                    continue;
+                }
+            }
             $seen[] = $email;
             $manual[] = [
                 'user_id' => $account->id,
@@ -699,6 +780,78 @@ class WorkController extends Controller
         }
 
         return $manual;
+    }
+
+    /**
+     * @param  list<array{user_id: int, author_name: string, author_email: string, institution: ?string}>  $manualCoauthors
+     */
+    private function syncCoauthorsPreservingMainAuthor(Work $work, array $manualCoauthors): void
+    {
+        $main = WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('is_main_author', true)
+            ->orderBy('author_order')
+            ->first();
+
+        $existing = WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('is_main_author', false)
+            ->get();
+
+        $keptIds = [];
+        $usedIds = [];
+        $order = $main ? 2 : 1;
+
+        foreach ($manualCoauthors as $row) {
+            $email = strtolower((string) $row['author_email']);
+            $match = $existing->first(function (WorkAuthor $author) use ($email, $row, $usedIds) {
+                if (in_array($author->id, $usedIds, true)) {
+                    return false;
+                }
+
+                return strtolower((string) $author->author_email) === $email
+                    || ($author->user_id && (int) $author->user_id === (int) $row['user_id']);
+            });
+
+            if ($match) {
+                $match->fill([
+                    'user_id' => $row['user_id'],
+                    'author_name' => $row['author_name'],
+                    'author_email' => $row['author_email'],
+                    'institution' => $row['institution'] ?? null,
+                    'is_main_author' => false,
+                    'author_order' => $order++,
+                ]);
+                $match->save();
+                $keptIds[] = $match->id;
+                $usedIds[] = $match->id;
+
+                continue;
+            }
+
+            $created = WorkAuthor::create([
+                'work_id' => $work->id,
+                'user_id' => $row['user_id'],
+                'author_name' => $row['author_name'],
+                'author_email' => $row['author_email'],
+                'institution' => $row['institution'] ?? null,
+                'is_main_author' => false,
+                'author_order' => $order++,
+            ]);
+            $keptIds[] = $created->id;
+            $usedIds[] = $created->id;
+        }
+
+        WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('is_main_author', false)
+            ->when($keptIds !== [], fn ($query) => $query->whereNotIn('id', $keptIds))
+            ->delete();
+
+        if ($main && (int) $main->author_order !== 1) {
+            $main->author_order = 1;
+            $main->save();
+        }
     }
 
     private function syncAuthorsFromSubmission(

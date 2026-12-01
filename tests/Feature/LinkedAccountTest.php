@@ -201,6 +201,7 @@ class LinkedAccountTest extends TestCase
 
         $this->actingAs($author)
             ->post(route('events.works.store', $event), [
+                'title' => 'Trabalho sem coautor cadastrado',
                 'work_type' => 'resumo_simples',
                 'file' => UploadedFile::fake()->create('trabalho.pdf', 20, 'application/pdf'),
                 'coauthors_manual' => [

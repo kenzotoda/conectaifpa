@@ -7,22 +7,26 @@ use App\Models\Event;
 use App\Models\EventDocument;
 use App\Models\EventGuest;
 use App\Models\EventNews;
-use App\Models\EventSponsor;
+use App\Models\EventSatisfactionResponse;
 // Acesso ao Model de eventos
+use App\Models\EventSponsor;
 use App\Models\User;
 use App\Models\Work;
 use App\Models\WorkPresentation;
+use App\Notifications\EventNewsPublished;
 use App\Notifications\EventRegistrationConfirmed;
 use App\Services\EventMailer;
-use App\Services\SupabaseObjectClient;
 // Acesso ao Model de novidades
+use App\Services\SupabaseObjectClient;
+use App\Support\XlsxWorkbook;
 use Carbon\Carbon;
+// Acesso ao Model de usuários
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-// Acesso ao Model de usuários
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Mews\Purifier\Facades\Purifier;
@@ -942,7 +946,7 @@ class EventController extends Controller
 
         // echo "<pre>"; print_r($events); echo "</pre>"; exit;
 
-        $satisfactionAnsweredEventIds = \App\Models\EventSatisfactionResponse::query()
+        $satisfactionAnsweredEventIds = EventSatisfactionResponse::query()
             ->where('user_id', $user->id)
             ->pluck('event_id')
             ->all();
@@ -1986,54 +1990,43 @@ class EventController extends Controller
         ]);
     }
 
-    public function exportCsv($id)
+    public function exportRegistered(Event $event)
     {
-
-        $event = Event::findOrFail($id);
-
         if (! auth()->user()?->managesEvent($event)) {
-            return redirect('/dashboard');
+            abort(403, 'Acesso negado.');
         }
 
-        $users = $event->users;
+        $users = $event->users()
+            ->orderBy('users.is_external_participant')
+            ->orderBy('users.name')
+            ->get();
 
-        $fileName = 'inscritos_'.$event->title.'.csv';
+        $rows = [['#', 'Nome', 'E-mail', 'Categoria', 'Perfil', 'Matrícula', 'Instituição', 'Curso / área / setor']];
+        $sequence = 0;
 
-        // Cabeçalhos para download
-        $headers = [
-            'Content-type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"$fileName\"",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
-        ];
+        foreach ($users as $user) {
+            $sequence++;
+            $rows[] = [
+                $sequence,
+                $user->name,
+                $user->email,
+                $user->audienceCategoryLabel(),
+                $user->participantProfileLabel(),
+                filled($user->matricula) ? $user->matricula : '-',
+                $user->is_external_participant ? ($user->institution ?: '-') : 'IFPA - Belém',
+                filled($user->curso) ? $user->curso : '-',
+            ];
+        }
 
-        $callback = function () use ($users) {
-            $file = fopen('php://output', 'w');
+        $slug = Str::slug((string) $event->title);
+        $sheet = XlsxWorkbook::make('Inscritos', $rows);
+        $filename = 'inscritos-'.($slug !== '' ? $slug : 'evento-'.$event->id).'.'.$sheet['extension'];
 
-            // Adicionar BOM UTF-8 para evitar acentos bugados
-            echo "\xEF\xBB\xBF";
-
-            // Cabeçalho
-            fputcsv($file, ['Nome', 'E-mail', 'Categoria', 'Perfil', 'Matrícula', 'Instituição', 'Curso / área / setor']);
-
-            // Dados
-            foreach ($users as $user) {
-                fputcsv($file, [
-                    $user->name,
-                    $user->email,
-                    $user->audienceCategoryLabel(),
-                    $user->participantProfileLabel(),
-                    $user->matricula,
-                    $user->is_external_participant ? ($user->institution ?: '') : 'IFPA - Belém',
-                    $user->curso,
-                ]);
-            }
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        return response($sheet['body'], 200, [
+            'Content-Type' => $sheet['mime'],
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function removeParticipant($eventId, $userId)
@@ -2105,7 +2098,7 @@ class EventController extends Controller
 
         $participants = $event->participantUsers()->get();
         foreach ($participants as $participant) {
-            EventMailer::notify($participant, new \App\Notifications\EventNewsPublished($news));
+            EventMailer::notify($participant, new EventNewsPublished($news));
         }
 
         $message = $participants->isEmpty()

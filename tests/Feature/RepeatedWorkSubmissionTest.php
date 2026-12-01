@@ -52,6 +52,7 @@ class RepeatedWorkSubmissionTest extends TestCase
         ]);
 
         $payload = [
+            'title' => '  Titulo   enviado pelo aluno  ',
             'work_type' => Work::TYPE_RESUMO_SIMPLES,
             'file' => UploadedFile::fake()->create('trabalho.pdf', 20, 'application/pdf'),
             'coauthors_manual' => [
@@ -69,6 +70,7 @@ class RepeatedWorkSubmissionTest extends TestCase
 
         $this->actingAs($author)
             ->post(route('events.works.store', $event), [
+                'title' => 'Artigo enviado pelo aluno',
                 'work_type' => Work::TYPE_ARTIGO_COMPLETO,
                 'file' => UploadedFile::fake()->create('artigo.pdf', 20, 'application/pdf'),
                 'coauthors_manual' => [
@@ -93,7 +95,12 @@ class RepeatedWorkSubmissionTest extends TestCase
             ->get(route('events.works.create', $event))
             ->assertOk()
             ->assertSee('Resumo Simples')
-            ->assertSee('Artigo Completo');
+            ->assertSee('Artigo Completo')
+            ->assertSee('Título do trabalho');
+
+        $this->assertSame('Titulo enviado pelo aluno', $works[0]->title);
+        $this->assertSame('Titulo enviado pelo aluno', $works[0]->certificate_presentation_title);
+        $this->assertSame('Artigo enviado pelo aluno', $works[2]->title);
     }
 
     public function test_coauthor_sees_the_work_without_enrolling_in_the_event(): void

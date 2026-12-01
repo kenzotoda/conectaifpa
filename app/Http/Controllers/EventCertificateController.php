@@ -160,7 +160,7 @@ class EventCertificateController extends Controller
             $listed = $worksById->get($row['work_id']);
             if ($listed && $listed->coordinatorTitle() === '') {
                 throw ValidationException::withMessages([
-                    "rows.$idx.attendance_status" => 'Defina o título deste trabalho na lista de trabalhos, em Editar título e tipo, antes de marcar como Apresentado.',
+                    "rows.$idx.attendance_status" => 'Defina o título deste trabalho na lista de trabalhos, em Editar trabalho, antes de marcar como Apresentado.',
                 ]);
             }
         }
@@ -791,7 +791,7 @@ class EventCertificateController extends Controller
 
             if ($status === WorkPresentation::ATTENDANCE_APRESENTADO) {
                 if ($work->coordinatorTitle() === '') {
-                    return 'Para cada trabalho como «Apresentado», defina o título na lista de trabalhos, em Editar título e tipo, antes de gerar.';
+                    return 'Para cada trabalho como «Apresentado», defina o título na lista de trabalhos, em Editar trabalho, antes de gerar.';
                 }
 
                 $presenterId = $this->presentationMainPresenterUserId($work);

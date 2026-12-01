@@ -6,10 +6,10 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\CertificateDownloadController;
 use App\Http\Controllers\CertificateVerificationController;
 use App\Http\Controllers\EventCertificateController;
-use App\Http\Controllers\EventSatisfactionController;
-use App\Http\Controllers\ManagedAccountController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventPresentationScheduleController;
+use App\Http\Controllers\EventSatisfactionController;
+use App\Http\Controllers\ManagedAccountController;
 use App\Http\Controllers\MyCertificatesController;
 use App\Http\Controllers\PostEvaluationController;
 use App\Http\Controllers\PresentationController;
@@ -65,7 +65,9 @@ Route::middleware(['auth', 'isCoordinator'])->group(function () {
 
 Route::get('/events/registered/{id}', [EventController::class, 'registered'])->middleware(['auth', 'managesEvent']);
 
-Route::get('/events/{id}/export-csv', [EventController::class, 'exportCsv'])->middleware(['auth', 'managesEvent']);
+Route::get('/events/{event}/registered/export', [EventController::class, 'exportRegistered'])
+    ->middleware(['auth', 'managesEvent'])
+    ->name('events.registered.export');
 
 Route::delete('/events/{eventId}/remove/{userId}', [EventController::class, 'removeParticipant'])->middleware(['auth', 'managesEvent']);
 
@@ -112,6 +114,9 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('managesEvent')
         ->name('works.destroy');
 
+    Route::get('/events/{event}/works/export', [WorkController::class, 'exportByEvent'])
+        ->middleware('managesEvent')
+        ->name('events.works.export');
     Route::get('/events/{event}/works', [WorkController::class, 'indexByEvent'])
         ->middleware('managesEvent')
         ->name('events.works.index');

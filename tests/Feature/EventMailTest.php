@@ -15,6 +15,7 @@ use App\Notifications\ReviewerAssigned;
 use App\Notifications\WorkDecisionRecorded;
 use App\Notifications\WorkSubmitted;
 use App\Services\CertificateIssuer;
+use App\Services\CertificateTemplateStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -105,6 +106,7 @@ class EventMailTest extends TestCase
         $event->users()->attach($participant->id);
 
         $this->actingAs($participant)->post('/events/'.$event->id.'/works', [
+            'title' => 'Trabalho enviado por e-mail',
             'work_type' => Work::TYPE_RESUMO_SIMPLES,
             'file' => UploadedFile::fake()->createWithContent('trabalho.pdf', '%PDF-1.4 teste'),
         ])->assertRedirect(route('works.my'));
@@ -363,7 +365,7 @@ class EventMailTest extends TestCase
             'accepts_submissions' => false,
         ], $overrides));
 
-        app(\App\Services\CertificateTemplateStore::class)->attachLocalFixture($event);
+        app(CertificateTemplateStore::class)->attachLocalFixture($event);
 
         return $event;
     }

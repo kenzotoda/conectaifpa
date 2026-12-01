@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\Event;
 use App\Models\User;
 use App\Models\Work;
+use App\Models\WorkAuthor;
 use App\Models\WorkReviewer;
 use App\Notifications\ReviewerAssigned;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -428,7 +430,7 @@ class ReviewWindowTest extends TestCase
 
     public function test_accepted_correction_keeps_the_author_file(): void
     {
-        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response('', 200)]);
+        Http::fake(['*' => Http::response('', 200)]);
         config([
             'services.supabase.url' => 'https://supabase.test',
             'services.supabase.service_role' => 'test-key',
@@ -466,7 +468,7 @@ class ReviewWindowTest extends TestCase
             ->post(route('reviews.submit', $work), [
                 'recommendation' => 'accept',
                 'score' => '9',
-                'feedback_file' => \Illuminate\Http\UploadedFile::fake()->create('refino.pdf', 20, 'application/pdf'),
+                'feedback_file' => UploadedFile::fake()->create('refino.pdf', 20, 'application/pdf'),
             ])
             ->assertRedirect(route('reviews.assigned'))
             ->assertSessionHasNoErrors();
@@ -530,7 +532,8 @@ class ReviewWindowTest extends TestCase
         $this->actingAs($coordinator)
             ->get(route('events.works.index', $event))
             ->assertOk()
-            ->assertSee('Editar título e tipo')
+            ->assertSee('Editar trabalho')
+            ->assertSee('Exportar Excel')
             ->assertSee('Relatório Técnico')
             ->assertSee('Resumo Simples');
 
@@ -596,6 +599,188 @@ class ReviewWindowTest extends TestCase
             'work_id' => $work->id,
             'reviewer_user_id' => $coordinator->id,
         ]);
+    }
+
+    public function test_coordinator_can_replace_coauthors_without_changing_the_main_author(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Autor Principal',
+            'email' => 'principal@example.com',
+        ]);
+        $kept = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Coautor Mantido',
+            'email' => 'mantido@example.com',
+        ]);
+        $removed = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Coautor Removido',
+            'email' => 'removido@example.com',
+        ]);
+        $added = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Coautor Novo',
+            'email' => 'novo@example.com',
+        ]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+        ]);
+        $work = $this->makeWork($event, $author, [
+            'title' => 'Trabalho com autores',
+            'work_type' => Work::TYPE_RESUMO_SIMPLES,
+        ]);
+        $main = WorkAuthor::create([
+            'work_id' => $work->id,
+            'user_id' => $author->id,
+            'author_name' => $author->name,
+            'author_email' => $author->email,
+            'institution' => 'IFPA',
+            'is_main_author' => true,
+            'author_order' => 1,
+        ]);
+        WorkAuthor::create([
+            'work_id' => $work->id,
+            'user_id' => $removed->id,
+            'author_name' => $removed->name,
+            'author_email' => $removed->email,
+            'institution' => 'IFPA',
+            'is_main_author' => false,
+            'author_order' => 2,
+        ]);
+        WorkAuthor::create([
+            'work_id' => $work->id,
+            'user_id' => $kept->id,
+            'author_name' => $kept->name,
+            'author_email' => $kept->email,
+            'institution' => 'IFPA',
+            'is_main_author' => false,
+            'author_order' => 3,
+        ]);
+
+        $this->actingAs($coordinator)
+            ->get(route('events.works.index', $event))
+            ->assertOk()
+            ->assertSee('Editar trabalho')
+            ->assertSee('mantido@example.com', false);
+
+        $this->actingAs($coordinator)
+            ->patch(route('works.type.update', $work), [
+                'editing_work_id' => $work->id,
+                'title' => 'Trabalho com autores',
+                'work_type' => Work::TYPE_RESUMO_SIMPLES,
+                'coauthors_manual' => [
+                    ['author_email' => 'mantido@example.com'],
+                    ['author_email' => 'novo@example.com'],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $main->refresh();
+        $this->assertSame($author->id, $main->user_id);
+        $this->assertSame('Autor Principal', $main->author_name);
+        $this->assertSame('principal@example.com', $main->author_email);
+        $this->assertSame('IFPA', $main->institution);
+        $this->assertTrue($main->is_main_author);
+
+        $coauthors = WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('is_main_author', false)
+            ->orderBy('author_order')
+            ->get();
+        $this->assertCount(2, $coauthors);
+        $this->assertSame($kept->id, $coauthors[0]->user_id);
+        $this->assertSame('mantido@example.com', $coauthors[0]->author_email);
+        $this->assertSame($added->id, $coauthors[1]->user_id);
+        $this->assertSame('Coautor Novo', $coauthors[1]->author_name);
+        $this->assertDatabaseMissing('work_authors', [
+            'work_id' => $work->id,
+            'author_email' => 'removido@example.com',
+        ]);
+
+        $this->actingAs($coordinator)
+            ->patch(route('works.type.update', $work), [
+                'editing_work_id' => $work->id,
+                'title' => 'Trabalho com autores',
+                'work_type' => Work::TYPE_RESUMO_SIMPLES,
+                'coauthors_manual' => [
+                    ['author_email' => 'principal@example.com'],
+                ],
+            ])
+            ->assertSessionHasErrors('coauthors_manual.0.author_email');
+
+        $this->assertSame(1, WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('author_email', 'principal@example.com')
+            ->count());
+        $this->assertCount(2, WorkAuthor::query()
+            ->where('work_id', $work->id)
+            ->where('is_main_author', false)
+            ->get());
+    }
+
+    public function test_coordinator_exports_the_works_table_as_a_spreadsheet(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Autor Principal',
+        ]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'title' => 'Semana de Tecnologia',
+            'accepts_submissions' => true,
+        ]);
+        $this->makeWork($event, $author, [
+            'title' => 'Trabalho exportado',
+            'work_type' => Work::TYPE_RESUMO_SIMPLES,
+        ]);
+
+        $response = $this->actingAs($coordinator)->get(route('events.works.export', $event));
+        $response->assertOk();
+
+        $binary = $response->getContent();
+        $disposition = (string) $response->headers->get('content-disposition');
+        $contentType = (string) $response->headers->get('content-type');
+        $sheet = str_starts_with($binary, 'PK')
+            ? $this->worksheetXml($binary)
+            : $binary;
+
+        $this->assertTrue(
+            str_contains($contentType, 'spreadsheetml.sheet') || str_contains($contentType, 'application/vnd.ms-excel')
+        );
+        $this->assertTrue(
+            str_contains($disposition, 'trabalhos-semana-de-tecnologia.xlsx')
+            || str_contains($disposition, 'trabalhos-semana-de-tecnologia.xls')
+        );
+        $this->assertStringContainsString('ID', $sheet);
+        $this->assertStringContainsString('TRABALHO', $sheet);
+        $this->assertStringContainsString('AUTOR PRINCIPAL', $sheet);
+        $this->assertStringContainsString('TIPO', $sheet);
+        $this->assertStringContainsString('Trabalho exportado', $sheet);
+        $this->assertStringContainsString('Autor Principal', $sheet);
+        $this->assertStringContainsString('Resumo Simples', $sheet);
+        $this->assertStringNotContainsString('Avaliadores', $sheet);
+        $this->assertStringNotContainsString('Decisão', $sheet);
+
+        $this->actingAs($author)->get(route('events.works.export', $event))->assertForbidden();
+    }
+
+    private function worksheetXml(string $binary): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'xlsx-test');
+        file_put_contents($path, $binary);
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($path);
+        $this->assertIsString($sheet);
+
+        return $sheet;
     }
 
     private function makeEvent(array $overrides = []): Event

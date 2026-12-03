@@ -210,8 +210,13 @@ class CertificateCanvas
         $map = self::replacementMap($vars);
         $kept = [];
         foreach (explode("\n", $source) as $line) {
+            if (trim($line) === '') {
+                $kept[] = '&nbsp;';
+
+                continue;
+            }
             $rendered = self::renderLine($line, $map);
-            $plain = trim(strip_tags($rendered));
+            $plain = trim(strip_tags(str_replace('&nbsp;', ' ', $rendered)));
             if ($plain === '' || preg_match('/:\s*$/u', $plain)) {
                 continue;
             }

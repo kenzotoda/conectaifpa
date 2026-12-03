@@ -207,6 +207,10 @@ class CertificateDocumentTest extends TestCase
             '**<script>alert(1)</script>**',
             CertificateCanvas::varsFrom($fields)
         ));
+        $this->assertSame(
+            'Linha um<br>&nbsp;<br>Linha dois',
+            CertificateCanvas::renderText("Linha um\n\nLinha dois", CertificateCanvas::varsFrom($fields))
+        );
 
         $this->assertStringNotContainsString('carga horária', mb_strtolower($html));
         $this->assertStringNotContainsString('hora(s)', $html);

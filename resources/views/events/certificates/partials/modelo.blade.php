@@ -72,7 +72,7 @@
                             </span>
                         </div>
                         <textarea id="certificate-text" rows="8" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm leading-relaxed"></textarea>
-                        <p class="m-0 mt-1 text-xs text-slate-500">Selecione uma palavra ou frase e clique em Negrito. O trecho fica entre asteriscos, como **palavra**, e aparece em negrito na prévia.</p>
+                        <p class="m-0 mt-1 text-xs text-slate-500">Selecione uma palavra ou frase e clique em Negrito. O trecho fica entre asteriscos, como **palavra**, e aparece em negrito na prévia. Cada Enter vazio vira uma linha em branco na prévia e no certificado.</p>
                         <div class="flex flex-wrap gap-1.5 mt-2">
                             @foreach($certificateTags as $tag => $help)
                                 <button type="button" class="certificate-tag rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700" data-tag="{{ '{'.$tag.'}' }}" title="{{ $help }}">{{ '{'.$tag.'}' }}</button>
@@ -182,9 +182,10 @@ document.addEventListener('DOMContentLoaded', function () {
             map['{' + key + '}'] = safe;
         });
         var tokens = Object.keys(map).sort(function (a, b) { return b.length - a.length; });
-        return String(source).replace(/\r\n/g, '\n').split('\n').filter(function (line) {
-            return true;
-        }).map(function (line) {
+        return String(source).replace(/\r\n/g, '\n').split('\n').map(function (line) {
+            if (line.trim() === '') {
+                return '&nbsp;';
+            }
             return line.split(/\*\*(.+?)\*\*/).map(function (part, index) {
                 var rendered = escapeHtml(part);
                 tokens.forEach(function (token) {
@@ -193,6 +194,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 return index % 2 === 1 ? '<strong>' + rendered + '</strong>' : rendered;
             }).join('');
         }).filter(function (rendered) {
+            if (rendered === '&nbsp;') {
+                return true;
+            }
             var plain = rendered.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
             return plain !== '' && !/:\s*$/.test(plain);
         }).join('<br>');

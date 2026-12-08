@@ -315,8 +315,8 @@ class EventController extends Controller
                         if (! $anyFilled) {
                             continue;
                         }
-                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '' || count($guestRefs) < 1) {
-                            $fail('Preencha todos os campos da nova atividade na linha '.($index + 1).' (título, tipo, data, horários, local e ao menos um convidado).');
+                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '') {
+                            $fail('Preencha todos os campos da nova atividade na linha '.($index + 1).' (título, tipo, data, horários e local).');
 
                             return;
                         }
@@ -363,7 +363,7 @@ class EventController extends Controller
                             continue;
                         }
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado. Informe o e-mail dessa conta.');
+                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado ou de coordenador. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -1213,8 +1213,8 @@ class EventController extends Controller
                         if (! $anyFilled) {
                             continue;
                         }
-                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '' || count($guestRefs) < 1) {
-                            $fail('Preencha todos os campos da nova atividade na linha '.($index + 1).' (título, tipo, data, horários, local e ao menos um convidado).');
+                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '') {
+                            $fail('Preencha todos os campos da nova atividade na linha '.($index + 1).' (título, tipo, data, horários e local).');
 
                             return;
                         }
@@ -1261,7 +1261,7 @@ class EventController extends Controller
                             continue;
                         }
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado. Informe o e-mail dessa conta.');
+                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado ou de coordenador. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -1293,7 +1293,7 @@ class EventController extends Controller
                         $roleType = trim((string) ($row['role_type'] ?? ''));
                         $email = strtolower(trim((string) ($row['email'] ?? '')));
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('Cada convidado precisa estar vinculado a uma conta de convidado pelo e-mail.');
+                            $fail('Cada convidado precisa estar vinculado a uma conta de convidado ou de coordenador pelo e-mail.');
 
                             return;
                         }
@@ -1334,8 +1334,8 @@ class EventController extends Controller
                         $endTime = trim((string) ($row['end_time'] ?? ''));
                         $location = trim((string) ($row['location'] ?? ''));
                         $guestRefs = $this->guestRefStringsFromActivityRow($row);
-                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '' || count($guestRefs) < 1) {
-                            $fail('Preencha todos os campos das atividades cadastradas (título, tipo, data, horários, local e ao menos um convidado).');
+                        if ($title === '' || $type === '' || $activityDate === '' || $startTime === '' || $endTime === '' || $location === '') {
+                            $fail('Preencha todos os campos das atividades cadastradas (título, tipo, data, horários e local).');
 
                             return;
                         }
@@ -1753,7 +1753,7 @@ class EventController extends Controller
             $location = trim((string) ($row['location'] ?? ''));
             $location = $location !== '' ? $location : null;
 
-            if ($title === '' || empty($type) || empty($activityDate) || empty($startTime) || empty($endTime) || $guestIds === []) {
+            if ($title === '' || empty($type) || empty($activityDate) || empty($startTime) || empty($endTime)) {
                 continue;
             }
 
@@ -2396,7 +2396,7 @@ class EventController extends Controller
 
         return User::query()
             ->whereRaw('LOWER(email) = ?', [$email])
-            ->where('role', User::ROLE_GUEST)
+            ->whereIn('role', [User::ROLE_GUEST, User::ROLE_COORDINATOR])
             ->first();
     }
 
@@ -2596,7 +2596,7 @@ class EventController extends Controller
             $location = trim((string) ($row['location'] ?? ''));
             $location = $location !== '' ? $location : null;
 
-            if ($title === '' || empty($type) || empty($activityDate) || empty($startTime) || empty($endTime) || $guestIds === []) {
+            if ($title === '' || empty($type) || empty($activityDate) || empty($startTime) || empty($endTime)) {
                 continue;
             }
 

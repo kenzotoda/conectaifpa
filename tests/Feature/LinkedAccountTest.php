@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Activity;
 use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\EventGuest;
@@ -369,6 +370,153 @@ class LinkedAccountTest extends TestCase
             ->get('/events/create')
             ->assertOk()
             ->assertSee('Incluir meu e-mail');
+    }
+
+    public function test_activity_guest_is_optional_and_another_coordinator_can_be_linked(): void
+    {
+        $owner = User::factory()->create([
+            'role' => User::ROLE_COORDINATOR,
+            'email' => 'dono@example.com',
+        ]);
+        $other = User::factory()->create([
+            'role' => User::ROLE_COORDINATOR,
+            'name' => 'Outro Coordenador',
+            'email' => 'outro.coordenador@example.com',
+        ]);
+        $participant = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'email' => 'participante@example.com',
+        ]);
+
+        $this->actingAs($owner)
+            ->getJson(route('accounts.lookup', ['email' => $other->email, 'papel' => 'guest']))
+            ->assertOk()
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('name', 'Outro Coordenador');
+
+        $this->actingAs($owner)
+            ->getJson(route('accounts.lookup', ['email' => $participant->email, 'papel' => 'guest']))
+            ->assertOk()
+            ->assertJsonPath('found', false);
+
+        $start = now()->addMonth()->startOfDay();
+        $event = Event::create([
+            'user_id' => $owner->id,
+            'title' => 'Evento com atividade',
+            'category' => 'Tecnologia',
+            'event_type' => 'Congresso',
+            'modality' => 'Presencial',
+            'natureza' => 'cientifico',
+            'abrangencia' => 'local',
+            'periodicidade' => 'unico',
+            'capacity' => 20,
+            'internal_capacity' => 10,
+            'external_capacity' => 10,
+            'description' => 'Descricao do evento de teste.',
+            'start_date' => $start->toDateString(),
+            'end_date' => $start->copy()->addDay()->toDateString(),
+            'start_time' => '10:00:00',
+            'end_time' => '18:00:00',
+            'campus' => Event::FIXED_CAMPUS,
+            'building' => Event::FIXED_BUILDING,
+            'venue' => Event::FIXED_VENUE,
+            'address' => Event::FIXED_ADDRESS,
+            'image' => 'teste.png',
+            'coordinator_name' => 'Coordenacao',
+            'coordinator_email' => 'coord@example.com',
+            'datetime_registration' => $start->copy()->setTime(9, 0),
+            'accepts_submissions' => false,
+        ]);
+
+        $this->actingAs($owner)
+            ->postJson(route('events.validate-step'), [
+                'step' => 4,
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->copy()->addDay()->toDateString(),
+                'start_time' => '10:00',
+                'end_time' => '18:00',
+                'activities_new' => [[
+                    'title' => 'Abertura',
+                    'type' => Activity::TYPE_LECTURE,
+                    'activity_date' => $start->toDateString(),
+                    'start_time' => '10:00',
+                    'end_time' => '11:00',
+                    'location' => 'Auditório',
+                ]],
+            ])
+            ->assertOk();
+
+        $this->actingAs($owner)
+            ->put('/events/update/'.$event->id, [
+                'title' => $event->title,
+                'category' => $event->category,
+                'modality' => $event->modality,
+                'event_type' => $event->event_type,
+                'natureza' => 'cientifico',
+                'abrangencia' => 'local',
+                'periodicidade' => 'unico',
+                'capacity' => $event->capacity,
+                'internal_capacity' => $event->internal_capacity,
+                'external_capacity' => $event->external_capacity,
+                'description' => $event->description,
+                'start_date' => $start->toDateString(),
+                'end_date' => $start->copy()->addDay()->toDateString(),
+                'start_time' => '10:00',
+                'end_time' => '18:00',
+                'campus' => Event::FIXED_CAMPUS,
+                'building' => Event::FIXED_BUILDING,
+                'venue' => Event::FIXED_VENUE,
+                'address' => Event::FIXED_ADDRESS,
+                'coordinator_name' => $event->coordinator_name,
+                'coordinator_email' => $event->coordinator_email,
+                'datetime_registration' => $start->copy()->setTime(9, 0)->format('Y-m-d H:i:s'),
+                'accepts_submissions' => 0,
+                'guests_new' => [[
+                    'email' => $other->email,
+                    'name' => 'Nome inventado',
+                    'role_type' => 'palestrante',
+                ]],
+                'activities_new' => [
+                    [
+                        'title' => 'Abertura',
+                        'type' => Activity::TYPE_LECTURE,
+                        'activity_date' => $start->toDateString(),
+                        'start_time' => '10:00',
+                        'end_time' => '11:00',
+                        'location' => 'Auditório',
+                    ],
+                    [
+                        'title' => 'Mesa com coordenador',
+                        'type' => Activity::TYPE_LECTURE,
+                        'activity_date' => $start->toDateString(),
+                        'start_time' => '11:00',
+                        'end_time' => '12:00',
+                        'location' => 'Sala 2',
+                        'guest_refs' => ['new:0'],
+                    ],
+                ],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $guest = EventGuest::query()->where('event_id', $event->id)->first();
+        $this->assertNotNull($guest);
+        $this->assertSame($other->id, $guest->user_id);
+        $this->assertSame('Outro Coordenador', $guest->name);
+
+        $opening = Activity::query()->where('event_id', $event->id)->where('title', 'Abertura')->first();
+        $this->assertNotNull($opening);
+        $this->assertNull($opening->guest_id);
+        $this->assertSame(0, $opening->eventGuests()->count());
+
+        $panel = Activity::query()->where('event_id', $event->id)->where('title', 'Mesa com coordenador')->first();
+        $this->assertSame($guest->id, $panel->guest_id);
+
+        $this->actingAs($owner)
+            ->get('/events/edit/'.$event->id)
+            ->assertOk()
+            ->assertSee('conta de convidado ou de coordenador', false)
+            ->assertSee('(opcional)', false);
     }
 
     private function simpleEvent(User $owner, string $title): Event

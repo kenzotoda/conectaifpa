@@ -606,7 +606,7 @@
 
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                                 <p class="text-sm text-slate-600 m-0">
-                                    Informe o e-mail da conta de convidado. O nome é preenchido e fica bloqueado.
+                                    Informe o e-mail da conta de convidado ou de coordenador. O nome é preenchido e fica bloqueado.
                                 </p>
                                 <button type="button" onclick="addGuestRow(null, true)" class="btn-outline px-4 py-2 rounded-lg text-sm shrink-0">
                                     + Novo convidado
@@ -1192,7 +1192,7 @@
                         <label class="form-label block text-sm font-montserrat mb-2">E-mail *</label>
                         <input type="email" name="guests_new[${idx}][email]" required
                             class="account-lookup-email form-input w-full h-12 px-3 rounded-lg font-open-sans"
-                            data-lookup-role="guest" placeholder="E-mail da conta de convidado">
+                            data-lookup-role="guest" placeholder="E-mail da conta de convidado ou coordenador">
                     </div>
                     <div>
                         <label class="form-label block text-sm font-montserrat mb-2">Nome</label>
@@ -1311,10 +1311,10 @@
                             class="form-input w-full px-4 py-3 rounded-lg font-open-sans">
                     </div>
                     <div class="md:col-span-2 activity-guests-block">
-                        <label class="form-label block text-sm font-montserrat mb-2">Convidados</label>
+                        <label class="form-label block text-sm font-montserrat mb-2">Convidados <span class="font-normal text-slate-500">(opcional)</span></label>
                         <div class="activity-guest-rows space-y-2">
                             <div class="flex gap-2 items-start activity-guest-row">
-                                <select name="activities_new[${idx}][guest_refs][]" required class="form-input flex-1 px-4 py-3 rounded-lg font-open-sans activity-guest-select">
+                                <select name="activities_new[${idx}][guest_refs][]" class="form-input flex-1 px-4 py-3 rounded-lg font-open-sans activity-guest-select">
                                     <option value="">Selecione um convidado</option>
                                 </select>
                                 <button type="button" class="btn-form-remove btn-form-remove--tall btn-rm-activity-guest-row">
@@ -1406,11 +1406,8 @@
 
         function refreshActivityGuestRequiredForBlock(block) {
             if (!block) return;
-            block.querySelectorAll('.activity-guest-row').forEach((row, i) => {
-                const sel = row.querySelector('select[name*="guest_refs"]');
-                if (!sel) return;
-                if (i === 0) sel.setAttribute('required', 'required');
-                else sel.removeAttribute('required');
+            block.querySelectorAll('select[name*="guest_refs"]').forEach((sel) => {
+                sel.removeAttribute('required');
             });
         }
 

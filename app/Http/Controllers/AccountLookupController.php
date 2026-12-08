@@ -40,9 +40,13 @@ class AccountLookupController extends Controller
             && $user
             && (int) $user->id === (int) $viewer->id;
 
-        if (! $user || ($user->role !== $role && ! $coordinatorIncludesSelf)) {
+        $guestIncludesCoordinator = $role === User::ROLE_GUEST
+            && $user
+            && $user->isCoordinator();
+
+        if (! $user || ($user->role !== $role && ! $coordinatorIncludesSelf && ! $guestIncludesCoordinator)) {
             $message = match ($role) {
-                User::ROLE_GUEST => 'Não existe conta de convidado com este e-mail. Crie a conta no painel antes de vincular.',
+                User::ROLE_GUEST => 'Não existe conta de convidado ou de coordenador com este e-mail. Crie a conta no painel antes de vincular.',
                 User::ROLE_ORGANIZER => 'Não existe conta de organizador com este e-mail. Crie a conta no painel ou use o seu próprio e-mail de coordenador.',
                 default => 'Não existe conta de participante com este e-mail. A pessoa precisa criar a conta antes.',
             };

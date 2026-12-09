@@ -100,18 +100,8 @@
                 @if($coordinatorReviewLocked)
                     <p class="text-sm text-slate-500 mt-4 m-0">A opção permanece marcada porque você já enviou um parecer neste evento.</p>
                 @endif
-            @elseif($availableReviewers->isEmpty())
-                <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-                    <p class="m-0">Não há avaliadores cadastrados no sistema para fazer a distribuição.</p>
-                    @if((int) auth()->id() !== (int) $event->user_id)
-                        <p class="m-0 mt-2">Somente quem criou o evento pode marcar a opção de avaliar os trabalhos.</p>
-                    @endif
-                </div>
             @else
-                @php
-                    $oldReviewerIds = collect(old('reviewer_ids', []))->map(fn($id) => (int) $id)->all();
-                @endphp
-                <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-reviewers-form" data-distribution-allowed="{{ $distributionAllowed ? '1' : '0' }}" data-eligible-works="{{ $eligibleWorksCount }}">
+                <form action="{{ route('events.works.reviewers.distribute', $event->id) }}" method="POST" class="space-y-4" id="distribute-reviewers-form" data-distribution-allowed="{{ $distributionAllowed ? '1' : '0' }}" data-eligible-works="{{ $eligibleWorksCount }}" data-search-url="{{ route('events.works.reviewers.search', $event) }}">
                     @csrf
 
                     <fieldset class="space-y-4 min-w-0 border-0 p-0 m-0" @disabled(!$distributionAllowed)>
@@ -126,42 +116,24 @@
                     @endif
 
                     <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-2">
-                            Selecione os avaliadores (marque os nomes)
+                        <label for="reviewer-search" class="block text-sm font-medium text-slate-700 mb-2">
+                            Selecionar avaliadores
                         </label>
-                        <details id="reviewer-dropdown" class="rounded-xl border-2 border-slate-200">
-                            <summary id="reviewer-dropdown-summary"
-                                     class="list-none cursor-pointer px-4 py-3 flex items-center justify-between text-sm text-slate-700">
-                                <span>Selecionar avaliadores</span>
-                                <ion-icon name="chevron-down-outline"></ion-icon>
-                            </summary>
-                            <div class="border-t border-slate-200 p-3 space-y-3 bg-white rounded-b-xl">
-                                <input
-                                    id="reviewer-search"
-                                    type="text"
-                                    placeholder="Buscar por nome ou e-mail..."
-                                    class="dash-field w-full px-3 py-2 rounded-lg outline-none text-sm"
-                                >
-                                <div id="reviewer-checkboxes" class="max-h-64 overflow-y-auto space-y-2">
-                                    @foreach($availableReviewers as $reviewer)
-                                        <label class="reviewer-item flex items-start gap-3 p-2 rounded-lg hover:bg-slate-50 cursor-pointer"
-                                               data-search="{{ strtolower($reviewer->name . ' ' . $reviewer->email) }}">
-                                            <input
-                                                type="checkbox"
-                                                name="reviewer_ids[]"
-                                                value="{{ $reviewer->id }}"
-                                                @checked(in_array($reviewer->id, $oldReviewerIds, true))
-                                                class="dash-check mt-0.5 w-4 h-4 rounded"
-                                            >
-                                            <span class="text-sm text-slate-700">
-                                                <span class="font-medium">{{ $reviewer->name }}</span>
-                                                <span class="text-slate-500">({{ $reviewer->email }})</span>
-                                            </span>
-                                        </label>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </details>
+                        <p class="text-xs text-slate-500 mb-2 m-0">Digite o e-mail de uma conta já criada. Participantes e coordenadores podem ser designados.</p>
+                        <div class="relative">
+                            <input
+                                id="reviewer-search"
+                                type="search"
+                                autocomplete="off"
+                                placeholder="Digite o e-mail"
+                                class="dash-field w-full px-4 py-3 rounded-xl outline-none text-sm"
+                                @disabled(!$distributionAllowed)
+                            >
+                            <div id="reviewer-search-results" class="hidden absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden"></div>
+                        </div>
+                        <div id="reviewer-selected" class="flex flex-wrap gap-2 mt-3"></div>
+                        <div id="reviewer-hidden-inputs"></div>
+                        <script type="application/json" id="reviewer-selected-initial">@json($selectedReviewers->map(fn ($user) => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email])->values())</script>
                         <p id="reviewer-selection-hint" class="text-xs text-slate-500 mt-1"></p>
                         @error('reviewer_ids')
                             <p class="text-sm text-red-600 mt-2">{{ $message }}</p>
@@ -204,42 +176,69 @@
                 <script>
                     (function () {
                         const form = document.getElementById('distribute-reviewers-form');
-                        const dropdownSummary = document.getElementById('reviewer-dropdown-summary');
-                        const reviewersContainer = document.getElementById('reviewer-checkboxes');
                         const searchInput = document.getElementById('reviewer-search');
+                        const resultsBox = document.getElementById('reviewer-search-results');
+                        const selectedBox = document.getElementById('reviewer-selected');
+                        const hiddenBox = document.getElementById('reviewer-hidden-inputs');
                         const quantityInput = document.getElementById('reviewers_per_work');
                         const submitButton = document.getElementById('distribute-reviewers-button');
                         const hint = document.getElementById('reviewer-selection-hint');
+                        const initialNode = document.getElementById('reviewer-selected-initial');
                         const distributionAllowed = form?.dataset?.distributionAllowed === '1';
                         const eligibleWorksCount = Number(form?.dataset?.eligibleWorks || 0);
+                        const searchUrl = form?.dataset?.searchUrl || '';
+                        const selected = new Map();
+                        let searchTimer = null;
 
-                        if (!dropdownSummary || !reviewersContainer || !quantityInput || !submitButton || !hint) {
+                        if (!form || !searchInput || !resultsBox || !selectedBox || !hiddenBox || !quantityInput || !submitButton || !hint) {
                             return;
                         }
 
-                        const selectedReviewersCount = () => reviewersContainer.querySelectorAll('input[name="reviewer_ids[]"]:checked').length;
-                        const selectedReviewers = () => reviewersContainer.querySelectorAll('input[name="reviewer_ids[]"]:checked');
+                        const escapeHtml = (value) => String(value)
+                            .replaceAll('&', '&amp;')
+                            .replaceAll('<', '&lt;')
+                            .replaceAll('>', '&gt;')
+                            .replaceAll('"', '&quot;');
 
-                        const updateSummaryLabel = () => {
-                            const selectedCount = selectedReviewersCount();
-                            const requiredCount = Number(quantityInput.value || 0);
-                            if (selectedCount === 0) {
-                                dropdownSummary.querySelector('span').textContent = 'Selecionar avaliadores';
-                                return;
-                            }
+                        const renderSelected = () => {
+                            selectedBox.innerHTML = '';
+                            hiddenBox.innerHTML = '';
+                            selected.forEach((person) => {
+                                const chip = document.createElement('span');
+                                chip.className = 'inline-flex items-center gap-2 rounded-full bg-emerald-50 text-emerald-900 text-sm px-3 py-1';
+                                chip.innerHTML = `<span>${escapeHtml(person.name)} (${escapeHtml(person.email)})</span>`;
+                                const remove = document.createElement('button');
+                                remove.type = 'button';
+                                remove.className = 'text-emerald-800 font-semibold';
+                                remove.setAttribute('aria-label', 'Remover ' + person.name);
+                                remove.textContent = '×';
+                                remove.addEventListener('click', () => {
+                                    selected.delete(person.id);
+                                    renderSelected();
+                                    updateDistributionState();
+                                });
+                                chip.appendChild(remove);
+                                selectedBox.appendChild(chip);
 
-                            dropdownSummary.querySelector('span').textContent = `${selectedCount} selecionado(s) de ${requiredCount || '?'}`;
+                                const input = document.createElement('input');
+                                input.type = 'hidden';
+                                input.name = 'reviewer_ids[]';
+                                input.value = String(person.id);
+                                hiddenBox.appendChild(input);
+                            });
                         };
 
                         const updateDistributionState = () => {
+                            const selectedCount = selected.size;
+                            const requiredCount = Number(quantityInput.value || 0);
+
                             if (!distributionAllowed) {
                                 submitButton.disabled = true;
                                 submitButton.classList.add('opacity-60', 'cursor-not-allowed');
+                                hint.textContent = 'A distribuição só fica disponível dentro do prazo de avaliação.';
+                                hint.className = 'text-xs text-slate-500 mt-1';
                                 return;
                             }
-
-                            const selectedCount = selectedReviewersCount();
-                            const requiredCount = Number(quantityInput.value || 0);
 
                             const reviewersOk = requiredCount > 0 && selectedCount === requiredCount;
                             const worksOk = eligibleWorksCount > 0;
@@ -252,14 +251,12 @@
                             if (requiredCount <= 0) {
                                 hint.textContent = 'Informe a quantidade de avaliadores por trabalho.';
                                 hint.className = 'text-xs text-amber-800 mt-1';
-                                updateSummaryLabel();
                                 return;
                             }
 
                             if (!worksOk) {
                                 hint.textContent = 'Não há trabalhos elegíveis para distribuição neste momento.';
                                 hint.className = 'text-xs text-amber-800 mt-1';
-                                updateSummaryLabel();
                                 return;
                             }
 
@@ -267,41 +264,101 @@
                                 const worksLabel = eligibleWorksCount === 1 ? 'trabalho elegível' : 'trabalhos elegíveis';
                                 hint.textContent = `${eligibleWorksCount} ${worksLabel}. ${selectedCount} avaliador(es) por trabalho.`;
                                 hint.className = 'text-xs text-emerald-700 mt-1';
-                                updateSummaryLabel();
                                 return;
                             }
 
                             hint.textContent = `Selecione exatamente ${requiredCount} avaliador(es). Atualmente: ${selectedCount}.`;
                             hint.className = 'text-xs text-amber-800 mt-1';
-                            updateSummaryLabel();
                         };
 
-                        reviewersContainer.addEventListener('change', updateDistributionState);
-                        quantityInput.addEventListener('input', updateDistributionState);
-
-                        if (searchInput) {
-                            searchInput.addEventListener('input', () => {
-                                const query = searchInput.value.toLowerCase().trim();
-                                const items = reviewersContainer.querySelectorAll('.reviewer-item');
-
-                                items.forEach((item) => {
-                                    const searchText = item.getAttribute('data-search') || '';
-                                    item.style.display = searchText.includes(query) ? '' : 'none';
-                                });
+                        const addPerson = (person) => {
+                            selected.set(Number(person.id), {
+                                id: Number(person.id),
+                                name: person.name,
+                                email: person.email,
                             });
-                        }
+                            searchInput.value = '';
+                            resultsBox.classList.add('hidden');
+                            resultsBox.innerHTML = '';
+                            renderSelected();
+                            updateDistributionState();
+                        };
 
-                        selectedReviewers().forEach((input) => {
-                            input.closest('.reviewer-item')?.classList.add('bg-emerald-50');
-                        });
-                        reviewersContainer.addEventListener('change', (event) => {
-                            const target = event.target;
-                            if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox') {
+                        const renderResults = (people) => {
+                            const pending = people.filter((person) => !selected.has(Number(person.id)));
+                            if (pending.length === 0) {
+                                resultsBox.innerHTML = '<p class="px-4 py-3 text-sm text-slate-500 m-0">Nenhuma conta encontrada com esse e-mail.</p>';
+                                resultsBox.classList.remove('hidden');
                                 return;
                             }
-                            target.closest('.reviewer-item')?.classList.toggle('bg-emerald-50', target.checked);
+
+                            resultsBox.innerHTML = pending.map((person) => (
+                                `<button type="button" class="reviewer-result block w-full text-left px-4 py-3 hover:bg-slate-50 text-sm" data-id="${person.id}" data-name="${escapeHtml(person.name)}" data-email="${escapeHtml(person.email)}">`
+                                + `<span class="font-medium text-slate-900">${escapeHtml(person.name)}</span>`
+                                + `<span class="block text-slate-500">${escapeHtml(person.email)}</span>`
+                                + '</button>'
+                            )).join('');
+                            resultsBox.classList.remove('hidden');
+                        };
+
+                        resultsBox.addEventListener('click', (event) => {
+                            const button = event.target.closest('.reviewer-result');
+                            if (!button) {
+                                return;
+                            }
+                            addPerson({
+                                id: button.dataset.id,
+                                name: button.dataset.name,
+                                email: button.dataset.email,
+                            });
                         });
 
+                        searchInput.addEventListener('input', () => {
+                            window.clearTimeout(searchTimer);
+                            const query = searchInput.value.trim().toLowerCase();
+                            if (query.length < 3) {
+                                resultsBox.classList.add('hidden');
+                                resultsBox.innerHTML = '';
+                                return;
+                            }
+
+                            searchTimer = window.setTimeout(async () => {
+                                try {
+                                    const response = await fetch(searchUrl + '?email=' + encodeURIComponent(query), {
+                                        headers: { 'Accept': 'application/json' },
+                                    });
+                                    if (!response.ok) {
+                                        return;
+                                    }
+                                    const payload = await response.json();
+                                    renderResults(Array.isArray(payload.results) ? payload.results : []);
+                                } catch (error) {
+                                    resultsBox.classList.add('hidden');
+                                }
+                            }, 250);
+                        });
+
+                        document.addEventListener('click', (event) => {
+                            if (!form.contains(event.target)) {
+                                resultsBox.classList.add('hidden');
+                            }
+                        });
+
+                        quantityInput.addEventListener('input', updateDistributionState);
+
+                        try {
+                            const initial = JSON.parse(initialNode?.textContent || '[]');
+                            initial.forEach((person) => {
+                                selected.set(Number(person.id), {
+                                    id: Number(person.id),
+                                    name: person.name,
+                                    email: person.email,
+                                });
+                            });
+                        } catch (error) {
+                            selected.clear();
+                        }
+                        renderSelected();
                         updateDistributionState();
                     })();
                 </script>

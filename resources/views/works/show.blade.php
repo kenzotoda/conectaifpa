@@ -91,7 +91,7 @@
                                     Baixar (após o prazo)
                                 </span>
                             @endif
-                            <a href="{{ $isCoordinator ? route('events.works.index', $work->event_id) : (auth()->user()->isReviewer() ? route('reviews.assigned') : route('works.my')) }}"
+                            <a href="{{ ($isCoordinator && auth()->user()->managesEvent($work->event)) ? route('events.works.index', $work->event_id) : (($isAssignedReviewer ?? false) ? route('reviews.assigned') : route('works.my')) }}"
                                class="dash-btn-secondary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold no-underline">
                                 <ion-icon name="arrow-back-outline" class="text-lg shrink-0"></ion-icon>
                                 Voltar

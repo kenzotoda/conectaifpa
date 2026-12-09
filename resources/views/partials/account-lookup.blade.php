@@ -146,7 +146,7 @@
                     row.className = 'organizer-row account-lookup grid grid-cols-1 md:grid-cols-2 gap-4 items-start';
                     row.innerHTML =
                         '<div><label class="form-label block text-sm font-montserrat mb-2">E-mail do organizador *</label>' +
-                        '<input type="email" name="organizers[' + idx + '][email]" class="account-lookup-email form-input w-full px-4 py-3 rounded-lg font-open-sans" data-lookup-role="organizer" placeholder="organizador@email.com"></div>' +
+                        '<input type="email" name="organizers[' + idx + '][email]" class="account-lookup-email form-input w-full px-4 py-3 rounded-lg font-open-sans" data-lookup-role="organizer" placeholder="E-mail de uma conta já criada"></div>' +
                         '<div><label class="form-label block text-sm font-montserrat mb-2">Nome</label>' +
                         '<input type="text" name="organizers[' + idx + '][name]" readonly class="account-lookup-name form-input w-full px-4 py-3 rounded-lg font-open-sans bg-slate-50 cursor-not-allowed" placeholder="Preenchido pela conta"></div>' +
                         '<p class="account-lookup-status text-xs text-slate-500 m-0 md:col-span-2"></p>' +

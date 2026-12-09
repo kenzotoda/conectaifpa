@@ -634,7 +634,10 @@ class Event extends Model
     public function registrationsBlockedReasonFor(?User $user): ?string
     {
         $reason = $this->registrationsBlockedReason();
-        if ($reason !== null || $user === null || ! $user->isParticipant()) {
+        if ($reason !== null || $user === null || (int) $user->id === (int) $this->user_id) {
+            return $reason;
+        }
+        if (! $user->isParticipant() && ! $user->isCoordinator()) {
             return $reason;
         }
 

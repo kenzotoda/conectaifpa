@@ -23,9 +23,35 @@
                         <p class="dash-muted text-xs sm:text-sm break-all mt-0.5">{{ auth()->user()->email }}</p>
                     </div>
                 </div>
-                <span class="dash-badge inline-flex items-center self-start sm:self-center px-3 py-1 rounded-lg text-sm font-medium">
-                    {{ auth()->user()->roleLabel() }}
-                </span>
+                @php
+                    $accountUser = auth()->user();
+                    $designationLabels = [];
+                    if (($eventsAsParticipant ?? collect())->isNotEmpty()) {
+                        $designationLabels[] = 'Participante';
+                    }
+                    if ($accountUser->canAccessReviewerArea()) {
+                        $designationLabels[] = 'Avaliador';
+                    }
+                    if (($eventsAsGuest ?? collect())->isNotEmpty()) {
+                        $designationLabels[] = 'Convidado';
+                    }
+                    $organizerDesignations = ($eventsAsOrganizer ?? collect())->filter(
+                        fn ($event) => ! $accountUser->isCoordinator() || (int) $event->user_id !== (int) $accountUser->id
+                    );
+                    if ($organizerDesignations->isNotEmpty()) {
+                        $designationLabels[] = 'Organizador';
+                    }
+                @endphp
+                <div class="flex flex-wrap gap-2 self-start sm:self-center sm:justify-end sm:max-w-xs">
+                    <span class="dash-badge inline-flex items-center px-3 py-1 rounded-lg text-sm font-medium">
+                        {{ $accountUser->roleLabel() }}
+                    </span>
+                    @foreach($designationLabels as $designationLabel)
+                        <span class="dash-badge-positive inline-flex items-center px-3 py-1 rounded-lg text-sm font-medium">
+                            {{ $designationLabel }}
+                        </span>
+                    @endforeach
+                </div>
             </div>
         </div>
         @endif
@@ -37,8 +63,9 @@
         <div class="mb-10">
             <div class="flex flex-col gap-6 mb-6">
                 <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-                    <div>
-                        <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl">Meus eventos</h1>
+                    <div class="min-w-0">
+                        <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como coordenador</p>
+                        <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl break-words">Meus eventos</h1>
                         <p class="dash-text text-sm mt-1 max-w-2xl">Gerencie inscrições, trabalhos e a página pública de cada evento.</p>
                     </div>
                     @if(auth()->user()->hasIssuedCertificates())
@@ -52,21 +79,6 @@
                            class="dash-btn-soft inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline">
                             <ion-icon name="person-add-outline" class="text-lg shrink-0" aria-hidden="true"></ion-icon>
                             Novo coordenador
-                        </a>
-                        <a href="{{ route('register.reviewer') }}"
-                           class="dash-btn-soft inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline">
-                            <ion-icon name="school-outline" class="text-lg shrink-0" aria-hidden="true"></ion-icon>
-                            Novo avaliador
-                        </a>
-                        <a href="{{ route('register.guest') }}"
-                           class="dash-btn-soft inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline">
-                            <ion-icon name="mic-outline" class="text-lg shrink-0" aria-hidden="true"></ion-icon>
-                            Novo convidado
-                        </a>
-                        <a href="{{ route('register.organizer') }}"
-                           class="dash-btn-soft inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline">
-                            <ion-icon name="people-outline" class="text-lg shrink-0" aria-hidden="true"></ion-icon>
-                            Novo organizador
                         </a>
                         <a href="{{ route('accounts.managed') }}"
                            class="dash-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline">
@@ -251,6 +263,28 @@
             @endif
         </div>
 
+        @if($eventsAsParticipant->isNotEmpty())
+        <div class="mb-10">
+            <div class="mb-6 min-w-0">
+                <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como participante</p>
+                <h2 class="dash-title font-montserrat font-bold text-2xl break-words">Eventos em que estou inscrito</h2>
+                <p class="dash-text text-sm mt-1 max-w-2xl">Inscrições feitas com esta conta em eventos criados por outra pessoa.</p>
+            </div>
+            <div class="grid gap-4">
+                @foreach($eventsAsParticipant as $event)
+                    <div class="dash-card rounded-2xl p-4 sm:p-6">
+                        <a href="/events/{{ $event->id }}" class="dash-link font-semibold text-lg no-underline">{{ $event->title }}</a>
+                        <form action="/events/leave/{{ $event->id }}" method="POST" class="mt-4">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="dash-btn-secondary inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold">Sair do evento</button>
+                        </form>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         @endif
 
 
@@ -265,8 +299,9 @@
 
         <div class="mb-10">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                <div>
-                    <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl">Eventos que estou participando</h1>
+                <div class="min-w-0">
+                    <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como participante</p>
+                    <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl break-words">Eventos que estou participando</h1>
                     <p class="dash-text text-sm mt-1">Submeta trabalhos e acompanhe os prazos.</p>
                 </div>
                 <a href="{{ route('works.my') }}"
@@ -427,34 +462,30 @@
 
         {{-- ===== AVALIADOR: Trabalhos designados ===== --}}
         @if(auth()->check() && auth()->user()->canAccessReviewerArea())
-        <div class="mb-8">
-            <div class="dash-card rounded-2xl p-8 sm:p-10 text-center">
-                <div class="dash-icon-well w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <ion-icon name="clipboard-outline" class="text-3xl" aria-hidden="true"></ion-icon>
-                </div>
-                <h3 class="dash-title font-semibold text-lg mb-2">{{ auth()->user()->isReviewer() ? 'Painel do avaliador' : 'Avaliação dos trabalhos' }}</h3>
-                <p class="dash-text mb-6 max-w-md mx-auto text-sm">
-                    @if(auth()->user()->isReviewer())
-                        Acesse os trabalhos designados e envie suas avaliações por critério.
-                    @else
-                        Você está avaliando os trabalhos do seu evento. O parecer que enviar já registra a decisão.
-                    @endif
-                </p>
+        <div class="mb-10">
+            <div class="mb-6 min-w-0">
+                <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como avaliador</p>
+                <h2 class="dash-title font-montserrat font-bold text-2xl break-words">Avaliações</h2>
+                <p class="dash-text text-sm mt-1 max-w-2xl">Trabalhos designados a esta conta, sem alterar o tipo da conta.</p>
+            </div>
+            <div class="dash-card rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <p class="dash-text text-sm m-0 min-w-0">Acesse os trabalhos designados e envie os pareceres.</p>
                 <a href="{{ route('reviews.assigned') }}"
-                   class="dash-btn inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold no-underline transition-colors">
-                    <ion-icon name="arrow-forward-outline" aria-hidden="true"></ion-icon>
+                   class="dash-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold no-underline shrink-0">
+                    <ion-icon name="clipboard-outline" aria-hidden="true"></ion-icon>
                     Ir para avaliações
                 </a>
             </div>
         </div>
         @endif
 
-        @if(auth()->check() && auth()->user()->isGuest())
+        @if(auth()->check() && ($eventsAsGuest ?? collect())->isNotEmpty())
         <div class="mb-10">
             <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
-                <div>
-                    <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl">Meus eventos</h1>
-                    <p class="dash-text text-sm mt-1">Eventos em que você foi vinculado como convidado.</p>
+                <div class="min-w-0">
+                    <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como convidado</p>
+                    <h2 class="dash-title font-montserrat font-bold text-2xl break-words">Eventos em que você é convidado</h2>
+                    <p class="dash-text text-sm mt-1">Convites vinculados a esta conta.</p>
                 </div>
                 <a href="{{ route('certificates.my') }}" class="dash-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold no-underline">Certificados</a>
             </div>
@@ -473,18 +504,24 @@
         </div>
         @endif
 
-        @if(auth()->check() && auth()->user()->isOrganizer())
+        @php
+            $organizerEvents = ($eventsAsOrganizer ?? collect())->filter(
+                fn ($event) => ! auth()->user()->isCoordinator() || (int) $event->user_id !== (int) auth()->id()
+            );
+        @endphp
+        @if(auth()->check() && $organizerEvents->isNotEmpty())
         <div class="mb-10">
             <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
-                <div>
-                    <h1 class="dash-title font-montserrat font-bold text-2xl sm:text-3xl">Meus eventos</h1>
-                    <p class="dash-text text-sm mt-1 max-w-2xl">Você gerencia os eventos em que foi designado como organizador. Não é possível criar outro evento.</p>
+                <div class="min-w-0">
+                    <p class="dash-muted text-xs font-semibold uppercase tracking-wide mb-1">Como organizador</p>
+                    <h2 class="dash-title font-montserrat font-bold text-2xl break-words">Eventos que organizo</h2>
+                    <p class="dash-text text-sm mt-1 max-w-2xl">Você gerencia os eventos em que foi designado como organizador. Essa designação também entra no certificado de organização.</p>
                 </div>
                 <a href="{{ route('certificates.my') }}" class="dash-btn inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold no-underline">Meus certificados</a>
             </div>
-            @forelse ($eventsAsOrganizer as $event)
+            @forelse ($organizerEvents as $event)
                 <div class="dash-card rounded-2xl p-4 sm:p-6 mb-4">
-                    <a href="/events/{{ $event->id }}" class="dash-link font-semibold text-lg no-underline">{{ $event->title }}</a>
+                    <a href="/events/{{ $event->id }}" class="dash-link font-semibold text-lg no-underline break-words [overflow-wrap:anywhere]">{{ $event->title }}</a>
                     <div class="flex flex-wrap gap-2 mt-4">
                         @unless($event->isFinalized())
                             <a href="/events/edit/{{ $event->id }}" class="dash-btn-secondary inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold no-underline">Editar evento</a>

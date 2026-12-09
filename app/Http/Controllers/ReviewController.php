@@ -668,14 +668,13 @@ class ReviewController extends Controller
 
         $validReviewerIds = User::query()
             ->whereIn('id', $selectedReviewerIds)
-            ->where('role', User::ROLE_REVIEWER)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->values();
 
         if ($validReviewerIds->count() !== $selectedReviewerIds->count()) {
             return back()->withErrors([
-                'reviewer_ids' => 'Alguns usuários selecionados não possuem papel de avaliador.',
+                'reviewer_ids' => 'Algumas contas selecionadas não foram encontradas.',
             ])->withInput();
         }
 

@@ -385,7 +385,7 @@
                             Organização e Contato do Evento
                         </h2>
                         
-                        <p class="text-sm text-slate-600 mb-4">Cada organizador precisa ter uma conta de organizador. Se quiser, inclua o seu e-mail de coordenador nesta lista. O organizador designado gerencia este evento como a coordenação e não cria outros eventos. O e-mail de contato é um só, da organização do evento.</p>
+                        <p class="text-sm text-slate-600 mb-4">Informe o e-mail de uma conta já criada. Participantes e coordenadores podem organizar este evento, e essa designação entra no certificado de organização. O e-mail de contato é um só, da organização do evento.</p>
                         @if ($event->organizers->isEmpty() && filled($event->coordinator_name))
                             <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4">Nome usado até agora: {{ $event->coordinator_name }}. Substitua por contas de organizador.</p>
                         @endif
@@ -405,7 +405,7 @@
                                         <label class="form-label block text-sm font-montserrat mb-2">E-mail do organizador *</label>
                                         <input type="email" name="organizers[{{ $idx }}][email]" value="{{ $row['email'] ?? '' }}"
                                             class="account-lookup-email form-input w-full px-4 py-3 rounded-lg font-open-sans"
-                                            data-lookup-role="organizer" placeholder="organizador@email.com">
+                                            data-lookup-role="organizer" placeholder="E-mail de uma conta já criada">
                                     </div>
                                     <div>
                                         <label class="form-label block text-sm font-montserrat mb-2">Nome</label>
@@ -656,7 +656,7 @@
 
                         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                             <p class="text-sm text-slate-600 m-0">
-                                Informe o e-mail da conta de convidado ou de coordenador. O nome é preenchido e fica bloqueado.
+                                Informe o e-mail de uma conta já criada. O nome é preenchido e fica bloqueado.
                             </p>
                             <button type="button" onclick="addGuestEditRow(true)" class="btn-outline px-4 py-2 rounded-lg text-sm shrink-0">
                                 + Novo convidado
@@ -673,7 +673,7 @@
                                                     <input type="email" name="guests_existing[{{ $guest->id }}][email]"
                                                         value="{{ $guest->email }}"
                                                         class="account-lookup-email guest-existing-email-input form-input w-full h-12 px-3 rounded-lg font-open-sans"
-                                                        data-lookup-role="guest" placeholder="E-mail da conta de convidado ou coordenador">
+                                                        data-lookup-role="guest" placeholder="E-mail de uma conta já criada">
                                                 </div>
                                                 <div>
                                                     <label class="form-label block text-sm font-montserrat mb-2">Nome</label>
@@ -1453,7 +1453,7 @@
                     <label class="form-label block text-sm font-montserrat mb-2">E-mail *</label>
                     <input type="email" name="guests_new[${idx}][email]" required
                         class="account-lookup-email form-input w-full h-12 px-3 rounded-lg font-open-sans"
-                        data-lookup-role="guest" placeholder="E-mail da conta de convidado ou coordenador">
+                        data-lookup-role="guest" placeholder="E-mail de uma conta já criada">
                 </div>
                 <div>
                     <label class="form-label block text-sm font-montserrat mb-2">Nome</label>

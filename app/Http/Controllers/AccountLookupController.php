@@ -14,8 +14,10 @@ class AccountLookupController extends Controller
         $role = (string) $request->query('papel', '');
         $email = strtolower(trim((string) $request->query('email', '')));
 
+        $canDesignate = $viewer->isCoordinator() || $viewer->organizedEvents()->exists();
+
         $allowed = match (true) {
-            $viewer->isCoordinator() || $viewer->isOrganizer() => [User::ROLE_PARTICIPANT, User::ROLE_GUEST, User::ROLE_ORGANIZER],
+            $canDesignate => [User::ROLE_PARTICIPANT, User::ROLE_GUEST, User::ROLE_ORGANIZER],
             $viewer->isParticipant() => [User::ROLE_PARTICIPANT],
             default => [],
         };
@@ -35,19 +37,11 @@ class AccountLookupController extends Controller
             ->whereRaw('LOWER(email) = ?', [$email])
             ->first();
 
-        $coordinatorIncludesSelf = $role === User::ROLE_ORGANIZER
-            && $viewer->isCoordinator()
-            && $user
-            && (int) $user->id === (int) $viewer->id;
+        $acceptsAnyAccount = in_array($role, [User::ROLE_GUEST, User::ROLE_ORGANIZER], true);
 
-        $guestIncludesCoordinator = $role === User::ROLE_GUEST
-            && $user
-            && $user->isCoordinator();
-
-        if (! $user || ($user->role !== $role && ! $coordinatorIncludesSelf && ! $guestIncludesCoordinator)) {
+        if (! $user || (! $acceptsAnyAccount && $user->role !== $role)) {
             $message = match ($role) {
-                User::ROLE_GUEST => 'Não existe conta de convidado ou de coordenador com este e-mail. Crie a conta no painel antes de vincular.',
-                User::ROLE_ORGANIZER => 'Não existe conta de organizador com este e-mail. Crie a conta no painel ou use o seu próprio e-mail de coordenador.',
+                User::ROLE_GUEST, User::ROLE_ORGANIZER => 'Não existe conta com este e-mail. A pessoa precisa criar a conta antes.',
                 default => 'Não existe conta de participante com este e-mail. A pessoa precisa criar a conta antes.',
             };
 

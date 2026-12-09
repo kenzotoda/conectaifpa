@@ -351,7 +351,7 @@
                                 Organização e Contato do Evento
                             </h2>
                             
-                            <p class="text-sm text-slate-600 mb-4">Cada organizador precisa ter uma conta de organizador. Se quiser, inclua o seu e-mail de coordenador nesta lista. O e-mail de contato é um só, da organização do evento.</p>
+                            <p class="text-sm text-slate-600 mb-4">Informe o e-mail de uma conta já criada. Participantes e coordenadores podem organizar este evento, e essa designação entra no certificado de organização. O e-mail de contato é um só, da organização do evento.</p>
                             <div id="organizers-create-list" class="space-y-3 mb-4">
                                 @php
                                     $organizerRows = old('organizers', [['email' => '', 'name' => '']]);
@@ -365,7 +365,7 @@
                                             <label class="form-label block text-sm font-montserrat mb-2">E-mail do organizador *</label>
                                             <input type="email" name="organizers[{{ $idx }}][email]" value="{{ $row['email'] ?? '' }}"
                                                 class="account-lookup-email form-input w-full px-4 py-3 rounded-lg font-open-sans"
-                                                data-lookup-role="organizer" placeholder="organizador@email.com">
+                                                data-lookup-role="organizer" placeholder="E-mail de uma conta já criada">
                                         </div>
                                         <div>
                                             <label class="form-label block text-sm font-montserrat mb-2">Nome</label>
@@ -606,7 +606,7 @@
 
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                                 <p class="text-sm text-slate-600 m-0">
-                                    Informe o e-mail da conta de convidado ou de coordenador. O nome é preenchido e fica bloqueado.
+                                    Informe o e-mail de uma conta já criada. O nome é preenchido e fica bloqueado.
                                 </p>
                                 <button type="button" onclick="addGuestRow(null, true)" class="btn-outline px-4 py-2 rounded-lg text-sm shrink-0">
                                     + Novo convidado
@@ -1192,7 +1192,7 @@
                         <label class="form-label block text-sm font-montserrat mb-2">E-mail *</label>
                         <input type="email" name="guests_new[${idx}][email]" required
                             class="account-lookup-email form-input w-full h-12 px-3 rounded-lg font-open-sans"
-                            data-lookup-role="guest" placeholder="E-mail da conta de convidado ou coordenador">
+                            data-lookup-role="guest" placeholder="E-mail de uma conta já criada">
                     </div>
                     <div>
                         <label class="form-label block text-sm font-montserrat mb-2">Nome</label>

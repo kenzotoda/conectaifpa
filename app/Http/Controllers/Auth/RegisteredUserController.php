@@ -47,21 +47,6 @@ class RegisteredUserController extends Controller
         return $this->storePanelAccount($request, $creator, User::ROLE_COORDINATOR, 'Novo coordenador criado com sucesso!');
     }
 
-    public function storeReviewer(Request $request, CreatesNewUsers $creator)
-    {
-        return $this->storePanelAccount($request, $creator, User::ROLE_REVIEWER, 'Novo avaliador criado com sucesso!');
-    }
-
-    public function storeGuest(Request $request, CreatesNewUsers $creator)
-    {
-        return $this->storePanelAccount($request, $creator, User::ROLE_GUEST, 'Nova conta de convidado criada com sucesso!');
-    }
-
-    public function storeOrganizer(Request $request, CreatesNewUsers $creator)
-    {
-        return $this->storePanelAccount($request, $creator, User::ROLE_ORGANIZER, 'Nova conta de organizador criada com sucesso!');
-    }
-
     private function storePanelAccount(Request $request, CreatesNewUsers $creator, string $role, string $message)
     {
         if (! auth()->user()?->isCoordinator()) {

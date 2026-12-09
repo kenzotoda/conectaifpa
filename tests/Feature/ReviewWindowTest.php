@@ -192,6 +192,56 @@ class ReviewWindowTest extends TestCase
         Notification::assertSentTo($reviewer, ReviewerAssigned::class);
     }
 
+    public function test_distribution_accepts_a_participant_or_coordinator_account(): void
+    {
+        $coordinator = User::factory()->create();
+        $author = User::factory()->create(['role' => User::ROLE_PARTICIPANT]);
+        $participant = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'email' => 'avaliador.participante@example.com',
+            'name' => 'Avaliador Participante',
+        ]);
+        $event = $this->makeEvent([
+            'user_id' => $coordinator->id,
+            'accepts_submissions' => true,
+            'submission_deadline_at' => now()->subDay(),
+            'review_deadline_at' => now()->addDays(4),
+            'reviewers_min_per_work' => 1,
+            'reviewers_max_per_work' => 1,
+        ]);
+        $work = $this->makeWork($event, $author);
+
+        $this->actingAs($coordinator)
+            ->get(route('events.works.index', $event))
+            ->assertOk()
+            ->assertSee('Selecionar avaliadores')
+            ->assertSee('Digite o e-mail')
+            ->assertDontSee('Não há avaliadores cadastrados');
+
+        $this->actingAs($coordinator)
+            ->getJson(route('events.works.reviewers.search', ['event' => $event, 'email' => 'avaliador.parti']))
+            ->assertOk()
+            ->assertJsonPath('results.0.email', 'avaliador.participante@example.com');
+
+        $this->actingAs($coordinator)
+            ->getJson(route('events.works.reviewers.search', ['event' => $event, 'email' => 'ab']))
+            ->assertOk()
+            ->assertJsonPath('results', []);
+
+        $this->actingAs($coordinator)
+            ->post(route('events.works.reviewers.distribute', $event), [
+                'reviewer_ids' => [$participant->id],
+                'reviewers_per_work' => 1,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('work_reviewers', [
+            'work_id' => $work->id,
+            'reviewer_user_id' => $participant->id,
+        ]);
+        $this->assertTrue($participant->fresh()->canAccessReviewerArea());
+    }
+
     public function test_distribution_covers_every_eligible_work_and_skips_decided_ones(): void
     {
         $coordinator = User::factory()->create();
@@ -331,7 +381,7 @@ class ReviewWindowTest extends TestCase
             ->get(route('events.works.index', $event))
             ->assertOk()
             ->assertSee('Eu mesmo vou avaliar os trabalhos')
-            ->assertSee('Não há avaliadores cadastrados')
+            ->assertSee('Selecionar avaliadores')
             ->assertDontSee('Vincular minha avaliação');
 
         $this->actingAs($coordinator)

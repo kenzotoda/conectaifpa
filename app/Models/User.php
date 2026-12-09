@@ -208,17 +208,13 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Avaliadores entram na área de pareceres. O coordenador só entra depois
-     * que um trabalho foi vinculado a ele na distribuição.
+     * A área de pareceres abre para quem tem trabalhos designados.
+     * Contas antigas com papel de avaliador continuam entrando até a conversão.
      */
     public function canAccessReviewerArea(): bool
     {
         if ($this->isReviewer()) {
             return true;
-        }
-
-        if (! $this->isCoordinator()) {
-            return false;
         }
 
         return WorkReviewer::query()->where('reviewer_user_id', $this->id)->exists();
@@ -269,11 +265,9 @@ class User extends Authenticatable implements MustVerifyEmail
                 ? (int) $event->user_id
                 : (int) Event::query()->whereKey($eventId)->value('user_id');
 
-            return $ownerId === (int) $this->id;
-        }
-
-        if (! $this->isOrganizer()) {
-            return false;
+            if ($ownerId === (int) $this->id) {
+                return true;
+            }
         }
 
         if ($event instanceof Event && $event->relationLoaded('organizers')) {

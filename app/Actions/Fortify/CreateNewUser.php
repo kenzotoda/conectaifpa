@@ -22,14 +22,9 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
-        $allowedRoles = [
-            User::ROLE_PARTICIPANT,
-            User::ROLE_COORDINATOR,
-            User::ROLE_REVIEWER,
-        ];
+        $allowedRoles = [User::ROLE_PARTICIPANT];
         if (auth()->user()?->isCoordinator()) {
-            $allowedRoles[] = User::ROLE_GUEST;
-            $allowedRoles[] = User::ROLE_ORGANIZER;
+            $allowedRoles[] = User::ROLE_COORDINATOR;
         }
 
         $isParticipant = ($input['role'] ?? '') === User::ROLE_PARTICIPANT;

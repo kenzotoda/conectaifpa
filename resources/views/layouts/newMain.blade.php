@@ -44,115 +44,12 @@
                     </a>
                     <a href="{{ route('certificates.lookup') }}"
                        class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
-                        Validar certificado
+                        <span class="xl:hidden">Validar</span>
+                        <span class="hidden xl:inline">Validar certificado</span>
                     </a>
 
                     @auth
-                        @unless((auth()->user()->isCoordinator() && auth()->user()->canAccessReviewerArea()) || auth()->user()->isParticipant())
-                            <a href="{{ route('profile.show') }}"
-                               class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
-                                Minha conta
-                            </a>
-                        @endunless
-                        @if(auth()->user()->isCoordinator())
-                            @if(auth()->user()->canAccessReviewerArea())
-                                <details class="site-nav-menu relative">
-                                    <summary class="site-nav-link list-none whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
-                                        Área do coordenador
-                                        <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
-                                    </summary>
-                                    <div class="site-menu absolute right-0 mt-2 w-56 rounded-xl p-1 z-50">
-                                        <a href="/dashboard"
-                                           class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                            Painel
-                                        </a>
-                                        <a href="{{ route('reviews.assigned') }}"
-                                           class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                            Avaliações
-                                        </a>
-                                        @if(auth()->user()->hasIssuedCertificates())
-                                            <a href="{{ route('certificates.my') }}"
-                                               class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                                Meus certificados
-                                            </a>
-                                        @endif
-                                        <a href="{{ route('profile.show') }}"
-                                           class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                            Minha conta
-                                        </a>
-                                    </div>
-                                </details>
-                            @else
-                                <a href="/dashboard"
-                                   class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
-                                    Painel
-                                </a>
-                                @if(auth()->user()->hasIssuedCertificates())
-                                    <a href="{{ route('certificates.my') }}"
-                                       class="site-nav-link whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors">
-                                        Meus certificados
-                                    </a>
-                                @endif
-                            @endif
-                        @endif
-                        @if(auth()->user()->isParticipant())
-                            <details class="site-nav-menu relative">
-                                <summary class="site-nav-link list-none whitespace-nowrap px-2.5 xl:px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5">
-                                    Área do participante
-                                    <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
-                                </summary>
-                                <div class="site-menu absolute right-0 mt-2 w-56 rounded-xl p-1 z-50">
-                                    <a href="/dashboard"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Minha Área
-                                    </a>
-                                    <a href="{{ route('works.my-presentation') }}"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Minha apresentação
-                                    </a>
-                                    <a href="{{ route('certificates.my') }}"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Certificados
-                                    </a>
-                                    <a href="{{ route('profile.show') }}"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Minha conta
-                                    </a>
-                                </div>
-                            </details>
-                        @endif
-                        @if(auth()->user()->isGuest() || auth()->user()->isOrganizer())
-                            <a href="/dashboard"
-                               class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
-                                Painel
-                            </a>
-                            <a href="{{ route('certificates.my') }}"
-                               class="site-nav-link px-4 py-2 text-sm font-medium transition-colors">
-                                Certificados
-                            </a>
-                        @endif
-                        @if(auth()->user()->isReviewer())
-                            <details class="site-nav-menu relative">
-                                <summary class="site-nav-link list-none px-4 py-2 text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
-                                    Área do avaliador
-                                    <ion-icon name="chevron-down-outline" class="text-base"></ion-icon>
-                                </summary>
-                                <div class="site-menu absolute right-0 mt-2 w-56 rounded-xl p-1 z-50">
-                                    <a href="/dashboard"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Painel
-                                    </a>
-                                    <a href="{{ route('reviews.assigned') }}"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Avaliações
-                                    </a>
-                                    <a href="{{ route('certificates.my') }}"
-                                       class="site-nav-link block px-3 py-2 text-sm transition-colors">
-                                        Certificados
-                                    </a>
-                                </div>
-                            </details>
-                        @endif
+                        @include('partials.account-nav', ['variant' => 'desktop'])
                     @endauth
 
                     @if(auth()->check() && auth()->user()->isCoordinator())
@@ -217,78 +114,7 @@
                     </a>
 
                     @auth
-                        <a href="{{ route('profile.show') }}"
-                           class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                            <ion-icon name="person-circle-outline" class="site-nav-icon text-xl"></ion-icon>
-                            Minha conta
-                        </a>
-                        @if(auth()->user()->isCoordinator())
-                            <a href="/dashboard"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="grid-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Painel
-                            </a>
-                            @if(auth()->user()->canAccessReviewerArea())
-                                <a href="{{ route('reviews.assigned') }}"
-                                   class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                    <ion-icon name="clipboard-outline" class="site-nav-icon text-xl"></ion-icon>
-                                    Avaliações
-                                </a>
-                            @endif
-                            @if(auth()->user()->hasIssuedCertificates())
-                                <a href="{{ route('certificates.my') }}"
-                                   class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                    <ion-icon name="ribbon-outline" class="site-nav-icon text-xl"></ion-icon>
-                                    Meus certificados
-                                </a>
-                            @endif
-                        @endif
-                        @if(auth()->user()->isParticipant())
-                            <a href="/dashboard"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="person-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Minha Área
-                            </a>
-                            <a href="{{ route('works.my-presentation') }}"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="mic-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Minha apresentação
-                            </a>
-                            <a href="{{ route('certificates.my') }}"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="ribbon-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Certificados
-                            </a>
-                        @endif
-                        @if(auth()->user()->isGuest() || auth()->user()->isOrganizer())
-                            <a href="/dashboard"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="grid-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Painel
-                            </a>
-                            <a href="{{ route('certificates.my') }}"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="ribbon-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Certificados
-                            </a>
-                        @endif
-                        @if(auth()->user()->isReviewer())
-                            <a href="/dashboard"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="grid-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Painel
-                            </a>
-                            <a href="{{ route('reviews.assigned') }}"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="clipboard-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Avaliações
-                            </a>
-                            <a href="{{ route('certificates.my') }}"
-                               class="site-nav-link flex items-center gap-3 px-4 py-3 font-medium transition-colors">
-                                <ion-icon name="ribbon-outline" class="site-nav-icon text-xl"></ion-icon>
-                                Certificados
-                            </a>
-                        @endif
+                        @include('partials.account-nav', ['variant' => 'mobile'])
                     @endauth
 
                     @if(auth()->check() && auth()->user()->isCoordinator())

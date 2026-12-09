@@ -17,55 +17,68 @@ class LinkedAccountTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_coordinator_creates_guest_and_organizer_accounts_and_lists_them(): void
+    public function test_coordinator_creates_only_coordinator_accounts(): void
     {
         $coordinator = User::factory()->create(['role' => User::ROLE_COORDINATOR]);
 
+        $this->actingAs($coordinator)->post('/register/guest', [
+            'name' => 'Ana Convidada',
+            'email' => 'ana.convidada@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertNotFound();
+
+        $this->actingAs($coordinator)->post('/register/organizer', [
+            'name' => 'Bruno Organizador',
+            'email' => 'bruno.organizador@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertNotFound();
+
+        $this->actingAs($coordinator)->post('/register/reviewer', [
+            'name' => 'Eva Avaliadora',
+            'email' => 'eva.avaliadora@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertNotFound();
+
         $this->actingAs($coordinator)
-            ->post('/register/guest', [
-                'name' => 'Ana Convidada',
-                'email' => 'ana.convidada@example.com',
+            ->post('/register/coordinator', [
+                'name' => 'Clara Coordenadora',
+                'email' => 'clara.nova@example.com',
                 'password' => 'password',
                 'password_confirmation' => 'password',
-                'role' => 'participant',
             ])
             ->assertRedirect(route('accounts.managed'));
 
-        $this->actingAs($coordinator)
-            ->post('/register/organizer', [
-                'name' => 'Bruno Organizador',
-                'email' => 'bruno.organizador@example.com',
-                'password' => 'password',
-                'password_confirmation' => 'password',
-            ])
-            ->assertRedirect(route('accounts.managed'));
-
-        $guest = User::query()->where('email', 'ana.convidada@example.com')->first();
-        $organizer = User::query()->where('email', 'bruno.organizador@example.com')->first();
-
-        $this->assertSame(User::ROLE_GUEST, $guest->role);
-        $this->assertSame(User::ROLE_ORGANIZER, $organizer->role);
-        $this->assertSame($coordinator->id, $guest->created_by_user_id);
-        $this->assertSame($coordinator->id, $organizer->created_by_user_id);
+        $created = User::query()->where('email', 'clara.nova@example.com')->first();
+        $this->assertNotNull($created);
+        $this->assertSame(User::ROLE_COORDINATOR, $created->role);
+        $this->assertSame($coordinator->id, $created->created_by_user_id);
+        $this->assertNull(User::query()->where('email', 'ana.convidada@example.com')->first());
 
         $this->actingAs($coordinator)
             ->get(route('accounts.managed'))
             ->assertOk()
-            ->assertSee('Ana Convidada')
-            ->assertSee('Bruno Organizador');
+            ->assertSee('Clara Coordenadora')
+            ->assertDontSee('Novo convidado')
+            ->assertDontSee('Novo avaliador')
+            ->assertDontSee('Novo organizador');
     }
 
     public function test_public_registration_cannot_create_a_guest_account(): void
     {
-        $this->post('/register', [
-            'name' => 'Falsa Convidada',
-            'email' => 'falsa@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
-            'role' => 'guest',
-        ])->assertSessionHasErrors('role');
+        foreach (['guest', 'organizer', 'reviewer'] as $role) {
+            $this->post('/register', [
+                'name' => 'Conta Invalida',
+                'email' => $role.'@example.com',
+                'password' => 'password',
+                'password_confirmation' => 'password',
+                'role' => $role,
+            ])->assertSessionHasErrors('role');
 
-        $this->assertNull(User::query()->where('email', 'falsa@example.com')->first());
+            $this->assertNull(User::query()->where('email', $role.'@example.com')->first());
+        }
     }
 
     public function test_email_lookup_fills_only_the_matching_role(): void
@@ -361,10 +374,22 @@ class LinkedAccountTest extends TestCase
             ->assertJsonPath('found', true)
             ->assertJsonPath('name', 'Clara Coordenadora');
 
+        $participant = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Paulo Participante',
+            'email' => 'paulo@example.com',
+        ]);
+
         $this->actingAs($coordinator)
             ->getJson(route('accounts.lookup', ['email' => $other->email, 'papel' => 'organizer']))
             ->assertOk()
-            ->assertJsonPath('found', false);
+            ->assertJsonPath('found', true);
+
+        $this->actingAs($coordinator)
+            ->getJson(route('accounts.lookup', ['email' => $participant->email, 'papel' => 'organizer']))
+            ->assertOk()
+            ->assertJsonPath('found', true)
+            ->assertJsonPath('name', 'Paulo Participante');
 
         $this->actingAs($coordinator)
             ->get('/events/create')
@@ -397,7 +422,7 @@ class LinkedAccountTest extends TestCase
         $this->actingAs($owner)
             ->getJson(route('accounts.lookup', ['email' => $participant->email, 'papel' => 'guest']))
             ->assertOk()
-            ->assertJsonPath('found', false);
+            ->assertJsonPath('found', true);
 
         $start = now()->addMonth()->startOfDay();
         $event = Event::create([
@@ -515,8 +540,117 @@ class LinkedAccountTest extends TestCase
         $this->actingAs($owner)
             ->get('/events/edit/'.$event->id)
             ->assertOk()
-            ->assertSee('conta de convidado ou de coordenador', false)
+            ->assertSee('conta já criada', false)
             ->assertSee('(opcional)', false);
+    }
+
+    public function test_coordinator_can_enroll_in_another_event_but_not_in_one_they_created(): void
+    {
+        $owner = User::factory()->create([
+            'role' => User::ROLE_COORDINATOR,
+            'name' => 'Dono do Evento',
+        ]);
+        $other = User::factory()->create([
+            'role' => User::ROLE_COORDINATOR,
+            'name' => 'Outra Coordenacao',
+        ]);
+        $own = $this->simpleEvent($owner, 'Evento Proprio');
+        $foreign = $this->simpleEvent($other, 'Evento de Outra Pessoa');
+
+        $this->actingAs($owner)
+            ->get('/events/'.$own->id)
+            ->assertOk()
+            ->assertDontSee('Realizar inscrição')
+            ->assertSee('não se inscreve nele como participante');
+
+        $this->actingAs($owner)
+            ->post('/events/join/'.$own->id)
+            ->assertRedirect()
+            ->assertSessionHas('msg', 'Você criou este evento e não pode se inscrever nele como participante.');
+
+        $this->assertFalse($own->users()->where('users.id', $owner->id)->exists());
+
+        $this->actingAs($owner)
+            ->get('/events/'.$foreign->id)
+            ->assertOk()
+            ->assertSee('Realizar inscrição');
+
+        $this->actingAs($owner)
+            ->post('/events/join/'.$foreign->id)
+            ->assertRedirect('/dashboard');
+
+        $this->assertTrue($foreign->users()->where('users.id', $owner->id)->exists());
+
+        $this->actingAs($owner)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Eventos em que estou inscrito')
+            ->assertSee('Evento de Outra Pessoa')
+            ->assertDontSee('Novo avaliador')
+            ->assertDontSee('Novo convidado')
+            ->assertDontSee('Novo organizador');
+    }
+
+    public function test_participant_can_be_designated_as_organizer_and_still_manage_that_event(): void
+    {
+        $owner = User::factory()->create(['role' => User::ROLE_COORDINATOR]);
+        $participant = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Lia Participante',
+            'email' => 'lia@example.com',
+        ]);
+        $assigned = $this->simpleEvent($owner, 'Evento com Organizador');
+        $other = $this->simpleEvent($owner, 'Evento sem essa pessoa');
+        $assigned->organizers()->sync([$participant->id]);
+
+        $this->actingAs($participant)
+            ->get('/events/create')
+            ->assertForbidden();
+
+        $this->actingAs($participant)
+            ->get('/events/edit/'.$assigned->id)
+            ->assertOk()
+            ->assertSee('lia@example.com');
+
+        $this->actingAs($participant)
+            ->get('/events/edit/'.$other->id)
+            ->assertForbidden();
+
+        $this->actingAs($participant)
+            ->get(route('events.certificates.index', $assigned))
+            ->assertOk();
+
+        $this->actingAs($participant)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Eventos que organizo')
+            ->assertSee('Evento com Organizador')
+            ->assertSee('Certificados e presença')
+            ->assertDontSee('Evento sem essa pessoa');
+    }
+
+    public function test_existing_organizer_account_becomes_participant_and_stays_on_the_event(): void
+    {
+        $owner = User::factory()->create(['role' => User::ROLE_COORDINATOR]);
+        $organizer = User::factory()->create([
+            'role' => User::ROLE_ORGANIZER,
+            'name' => 'Org Antigo',
+            'email' => 'org.antigo@example.com',
+        ]);
+        $event = $this->simpleEvent($owner, 'Evento ja existente');
+        $event->organizers()->sync([$organizer->id]);
+
+        $migration = include database_path('migrations/2026_12_09_031000_convert_designation_roles_to_participants.php');
+        $migration->up();
+
+        $organizer->refresh();
+        $this->assertSame(User::ROLE_PARTICIPANT, $organizer->role);
+        $this->assertTrue($event->organizers()->where('users.id', $organizer->id)->exists());
+
+        $this->actingAs($owner)
+            ->get('/events/edit/'.$event->id)
+            ->assertOk()
+            ->assertSee('org.antigo@example.com');
     }
 
     private function simpleEvent(User $owner, string $title): Event

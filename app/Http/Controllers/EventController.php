@@ -222,7 +222,7 @@ class EventController extends Controller
                         $emails[] = $email;
                         $user = $this->organizerAccountByEmail($email);
                         if (! $user) {
-                            $fail('O organizador da linha '.((int) $index + 1).' precisa ter uma conta de organizador. O coordenador também pode informar o próprio e-mail.');
+                            $fail('O organizador da linha '.((int) $index + 1).' precisa ter uma conta já criada. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -363,7 +363,7 @@ class EventController extends Controller
                             continue;
                         }
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado ou de coordenador. Informe o e-mail dessa conta.');
+                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta já criada. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -1120,7 +1120,7 @@ class EventController extends Controller
                         $emails[] = $email;
                         $user = $this->organizerAccountByEmail($email);
                         if (! $user) {
-                            $fail('O organizador da linha '.((int) $index + 1).' precisa ter uma conta de organizador. O coordenador também pode informar o próprio e-mail.');
+                            $fail('O organizador da linha '.((int) $index + 1).' precisa ter uma conta já criada. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -1261,7 +1261,7 @@ class EventController extends Controller
                             continue;
                         }
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta de convidado ou de coordenador. Informe o e-mail dessa conta.');
+                            $fail('O convidado da linha '.($index + 1).' precisa ter uma conta já criada. Informe o e-mail dessa conta.');
 
                             return;
                         }
@@ -1293,7 +1293,7 @@ class EventController extends Controller
                         $roleType = trim((string) ($row['role_type'] ?? ''));
                         $email = strtolower(trim((string) ($row['email'] ?? '')));
                         if ($this->guestAccountByEmail($email) === null) {
-                            $fail('Cada convidado precisa estar vinculado a uma conta de convidado ou de coordenador pelo e-mail.');
+                            $fail('Cada convidado precisa estar vinculado a uma conta já criada pelo e-mail.');
 
                             return;
                         }
@@ -1847,33 +1847,12 @@ class EventController extends Controller
 
         $user = auth()->user();
 
-        if ($user->isCoordinator()) {
-            return redirect()->back()->with(
-                'msg',
-                'Contas de coordenação não podem se inscrever em eventos.'
-            );
-        }
-        if ($user->isReviewer()) {
-            return redirect()->back()->with(
-                'msg',
-                'Contas de avaliador não podem se inscrever em eventos.'
-            );
-        }
-        if ($user->isGuest()) {
-            return redirect()->back()->with(
-                'msg',
-                'Esta conta só acessa os eventos em que foi vinculada como convidado.'
-            );
-        }
-        if ($user->isOrganizer()) {
-            return redirect()->back()->with(
-                'msg',
-                'Contas de organizador gerenciam os eventos em que foram designadas e não se inscrevem como participante.'
-            );
-        }
-
         $result = DB::transaction(function () use ($id, $user) {
             $event = Event::query()->lockForUpdate()->findOrFail($id);
+
+            if ((int) $event->user_id === (int) $user->id) {
+                return ['status' => 'owner', 'event' => $event];
+            }
 
             if ($event->users()->where('users.id', $user->id)->exists()) {
                 return ['status' => 'already', 'event' => $event];
@@ -1888,6 +1867,10 @@ class EventController extends Controller
 
             return ['status' => 'ok', 'event' => $event];
         });
+
+        if ($result['status'] === 'owner') {
+            return redirect()->back()->with('msg', 'Você criou este evento e não pode se inscrever nele como participante.');
+        }
 
         if ($result['status'] === 'already') {
             return redirect('/dashboard')->with('msg', 'Você já confirmou presença neste evento!');
@@ -2396,32 +2379,12 @@ class EventController extends Controller
 
         return User::query()
             ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereIn('role', [User::ROLE_GUEST, User::ROLE_COORDINATOR])
             ->first();
     }
 
     private function organizerAccountByEmail(string $email): ?User
     {
-        $email = strtolower(trim($email));
-        if ($email === '') {
-            return null;
-        }
-
-        $user = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
-        if (! $user) {
-            return null;
-        }
-
-        if ($user->role === User::ROLE_ORGANIZER) {
-            return $user;
-        }
-
-        $viewer = auth()->user();
-        if ($viewer && $viewer->isCoordinator() && (int) $user->id === (int) $viewer->id) {
-            return $user;
-        }
-
-        return null;
+        return $this->guestAccountByEmail($email);
     }
 
     private function organizerUsersFromRequest(Request $request)

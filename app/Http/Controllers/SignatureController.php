@@ -169,7 +169,7 @@ class SignatureController extends Controller
     {
         $user = auth()->user();
         abort_unless(
-            $user && ($user->isCoordinator() || ($user->isOrganizer() && $user->organizedEvents()->exists())),
+            $user && ($user->isCoordinator() || $user->organizedEvents()->exists()),
             403
         );
     }

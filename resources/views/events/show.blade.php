@@ -96,7 +96,7 @@
                             && auth()->user()->managesEvent($event);
                         $audienceCounts = $event->audienceRegistrationCounts();
                         $viewer = auth()->user();
-                        if ($viewer && $viewer->isParticipant() && $event->hasAudienceQuotas()) {
+                        if ($viewer && $event->hasAudienceQuotas() && ($viewer->isParticipant() || ($viewer->isCoordinator() && (int) $viewer->id !== (int) $event->user_id))) {
                             $viewerSideFull = $viewer->is_external_participant
                                 ? $audienceCounts['external'] >= (int) $event->external_capacity
                                 : $audienceCounts['internal'] >= (int) $event->internal_capacity;
@@ -287,7 +287,8 @@
                         </p>
                     @else
                         @php
-                            $podeInscrever = !auth()->check() || auth()->user()->isParticipant();
+                            $criouEsteEvento = auth()->check() && (int) auth()->id() === (int) $event->user_id;
+                            $podeInscrever = ! $criouEsteEvento;
                         @endphp
                         @if($podeInscrever)
                             <form action="/events/join/{{ $event['id'] }}" method="POST" class="w-full lg:w-auto">
@@ -298,17 +299,9 @@
                                     <span>Realizar inscrição</span>
                                 </button>
                             </form>
-                        @elseif(auth()->check() && auth()->user()->isCoordinator())
+                        @else
                             <p class="dash-panel dash-text text-sm leading-relaxed m-0 max-w-sm lg:text-right rounded-xl px-4 py-3">
-                                Coordenadores não fazem inscrição em evento. Para se inscrever, entre com uma conta de participante.
-                            </p>
-                        @elseif(auth()->check() && auth()->user()->isReviewer())
-                            <p class="dash-panel dash-text text-sm leading-relaxed m-0 max-w-sm lg:text-right rounded-xl px-4 py-3">
-                                Avaliadores não fazem inscrição em evento. Para se inscrever, entre com uma conta de participante.
-                            </p>
-                        @elseif(auth()->check() && auth()->user()->isOrganizer())
-                            <p class="dash-panel dash-text text-sm leading-relaxed m-0 max-w-sm lg:text-right rounded-xl px-4 py-3">
-                                Organizadores gerenciam os eventos em que foram designados e não se inscrevem como participante.
+                                Você criou este evento e não se inscreve nele como participante.
                             </p>
                         @endif
                     @endif

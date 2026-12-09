@@ -83,11 +83,16 @@ class WorkController extends Controller
             ->whereIn('status', $eligibleForDistributionStatuses)
             ->count();
 
-        $availableReviewers = User::query()
-            ->where('role', User::ROLE_REVIEWER)
-            ->select('id', 'name', 'email')
-            ->orderBy('name')
-            ->get();
+        $selectedReviewerIds = collect(old('reviewer_ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+        $selectedReviewers = $selectedReviewerIds->isEmpty()
+            ? collect()
+            : User::query()
+                ->whereIn('id', $selectedReviewerIds)
+                ->get(['id', 'name', 'email']);
 
         $minReviewers = $event->minReviewersPerWork();
         $maxReviewers = $event->maxReviewersPerWork();
@@ -124,7 +129,7 @@ class WorkController extends Controller
         return view('works.index', compact(
             'event',
             'works',
-            'availableReviewers',
+            'selectedReviewers',
             'minReviewers',
             'maxReviewers',
             'distributionAllowed',
@@ -132,6 +137,34 @@ class WorkController extends Controller
             'coordinatorActsAsReviewer',
             'coordinatorReviewLocked'
         ));
+    }
+
+    public function searchReviewers(Request $request, Event $event)
+    {
+        if (! auth()->user()?->managesEvent($event)) {
+            abort(403, 'Acesso negado.');
+        }
+
+        $email = strtolower(trim((string) $request->query('email', '')));
+        $email = str_replace(['%', '_'], '', $email);
+
+        if (mb_strlen($email) < 3) {
+            return response()->json(['results' => []]);
+        }
+
+        $users = User::query()
+            ->whereRaw('LOWER(email) LIKE ?', ['%'.$email.'%'])
+            ->orderBy('email')
+            ->limit(8)
+            ->get(['id', 'name', 'email']);
+
+        return response()->json([
+            'results' => $users->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+            ])->values(),
+        ]);
     }
 
     public function exportByEvent($eventId)

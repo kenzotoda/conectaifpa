@@ -3,9 +3,6 @@
 @php
     $panelAccounts = [
         'register.coordinator' => ['role' => 'coordinator', 'title' => 'Cadastrar Coordenador', 'headline' => 'Crie sua conta de coordenador', 'text' => 'Cadastre-se como coordenador e organize eventos incríveis para sua comunidade.', 'button' => 'Cadastrar Coordenador'],
-        'register.reviewer' => ['role' => 'reviewer', 'title' => 'Cadastrar Avaliador', 'headline' => 'Crie sua conta de avaliador', 'text' => 'Cadastre-se como avaliador e participe do processo científico dos eventos.', 'button' => 'Cadastrar Avaliador'],
-        'register.guest' => ['role' => 'guest', 'title' => 'Cadastrar Convidado', 'headline' => 'Crie a conta de convidado', 'text' => 'Esta conta vê apenas os eventos em que for vinculada como convidado e os próprios certificados.', 'button' => 'Cadastrar Convidado'],
-        'register.organizer' => ['role' => 'organizer', 'title' => 'Cadastrar Organizador', 'headline' => 'Crie a conta de organizador', 'text' => 'Depois de ativar o e-mail, esta conta gerencia somente os eventos em que for designada como organizador. Ela não cria outros eventos.', 'button' => 'Cadastrar Organizador'],
     ];
     $panelAccount = null;
     foreach ($panelAccounts as $routeName => $account) {

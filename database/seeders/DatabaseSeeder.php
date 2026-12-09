@@ -33,7 +33,7 @@ class DatabaseSeeder extends Seeder
         ], [
             'name' => 'Avaliador Inicial',
             'password' => Hash::make($password),
-            'role' => User::ROLE_REVIEWER,
+            'role' => User::ROLE_PARTICIPANT,
             ...$verified,
         ]);
 

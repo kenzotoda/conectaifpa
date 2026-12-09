@@ -48,19 +48,10 @@ Route::delete('/events/leave/{id}', [EventController::class, 'leaveEvent'])->mid
 Route::middleware(['auth', 'isCoordinator'])->group(function () {
     Route::get('/register/coordinator', [RegisteredUserController::class, 'create'])
         ->name('register.coordinator');
-    Route::get('/register/reviewer', [RegisteredUserController::class, 'create'])
-        ->name('register.reviewer');
-    Route::get('/register/guest', [RegisteredUserController::class, 'create'])
-        ->name('register.guest');
-    Route::get('/register/organizer', [RegisteredUserController::class, 'create'])
-        ->name('register.organizer');
     Route::get('/equipe', [ManagedAccountController::class, 'index'])
         ->name('accounts.managed');
 
     Route::post('/register/coordinator', [RegisteredUserController::class, 'storeCoordinator']);
-    Route::post('/register/reviewer', [RegisteredUserController::class, 'storeReviewer']);
-    Route::post('/register/guest', [RegisteredUserController::class, 'storeGuest']);
-    Route::post('/register/organizer', [RegisteredUserController::class, 'storeOrganizer']);
 });
 
 Route::get('/events/registered/{id}', [EventController::class, 'registered'])->middleware(['auth', 'managesEvent']);
@@ -120,6 +111,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/events/{event}/works', [WorkController::class, 'indexByEvent'])
         ->middleware('managesEvent')
         ->name('events.works.index');
+    Route::get('/events/{event}/works/reviewers/search', [WorkController::class, 'searchReviewers'])
+        ->middleware('managesEvent')
+        ->name('events.works.reviewers.search');
     Route::post('/events/{event}/works/reviewers/distribute', [ReviewController::class, 'distributeReviewersForEvent'])
         ->middleware('managesEvent')
         ->name('events.works.reviewers.distribute');

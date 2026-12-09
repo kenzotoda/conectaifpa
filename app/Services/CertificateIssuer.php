@@ -480,10 +480,6 @@ class CertificateIssuer
 
         return User::query()
             ->whereIn('id', $ids)
-            ->where(function ($query) use ($event) {
-                $query->where('role', User::ROLE_REVIEWER)
-                    ->orWhere('id', $event->user_id);
-            })
             ->orderBy('name')
             ->get();
     }

@@ -737,6 +737,24 @@
     border: 1px solid var(--dash-border);
     color: var(--dash-text);
     box-shadow: 0 10px 24px rgba(11, 107, 69, 0.08);
+    max-height: min(70vh, 28rem);
+    overflow-y: auto;
+}
+
+.site-menu-label {
+    margin: 0;
+    padding: 0.45rem 0.75rem 0.15rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--dash-muted);
+}
+
+.site-menu-split {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--dash-border);
+    padding-top: 0.55rem;
 }
 
 .site-logout {

@@ -91,6 +91,22 @@ class RegistrationTest extends TestCase
 
         auth()->logout();
 
+        $this->post('/register', [
+            'name' => 'Same Matricula',
+            'email' => 'same-matricula@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+            'role' => 'participant',
+            'participant_profile' => 'discente',
+            'matricula' => '7',
+            'curso' => 'Pedagogia (Licenciatura)',
+            'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature(),
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertSame(2, User::query()->where('matricula', '7')->count());
+
+        auth()->logout();
+
         $long = str_repeat('9', 20);
         $response = $this->post('/register', [
             'name' => 'Long Matricula',

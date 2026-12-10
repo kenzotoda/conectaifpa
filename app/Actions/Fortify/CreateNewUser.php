@@ -37,9 +37,9 @@ class CreateNewUser implements CreatesNewUsers
 
         $matriculaRules = ['nullable'];
         if ($requiresMatricula) {
-            $matriculaRules = ['required', 'digits_between:1,20', Rule::unique('users', 'matricula')];
+            $matriculaRules = ['required', 'digits_between:1,20'];
         } elseif ($isOtherCampus) {
-            $matriculaRules = ['nullable', 'digits_between:1,20', Rule::unique('users', 'matricula')];
+            $matriculaRules = ['nullable', 'digits_between:1,20'];
         }
 
         $cursoRules = ['nullable', 'string', 'max:255'];
@@ -115,7 +115,6 @@ class CreateNewUser implements CreatesNewUsers
                 // 🔹 MATRÍCULA
                 'matricula.required' => 'A matrícula é obrigatória para discentes do IFPA.',
                 'matricula.digits_between' => 'A matrícula deve ter de 1 a 20 números.',
-                'matricula.unique' => 'Esta matrícula já está cadastrada.',
 
                 // 🔹 ORGANIZAÇÃO / ESCOLA
                 'institution.required' => 'Informe a escola, o empreendimento, a organização ou o campus.',

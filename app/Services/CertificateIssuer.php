@@ -94,13 +94,13 @@ class CertificateIssuer
         return $count;
     }
 
-    public function issueParticipation(User $user, Event $event): bool
+    public function issueParticipation(User $user, Event $event, bool $manual = false): bool
     {
-        if (! $user->isParticipant()) {
+        if (! $manual && ! $user->isParticipant()) {
             return false;
         }
 
-        if (! $event->isFinalized()) {
+        if (! $manual && ! $event->isFinalized()) {
             return false;
         }
 
@@ -110,7 +110,7 @@ class CertificateIssuer
             ->where('presente', true)
             ->first();
 
-        if (! $present) {
+        if (! $manual && ! $present) {
             return false;
         }
 
@@ -126,7 +126,11 @@ class CertificateIssuer
             ->first();
 
         if ($existing && (string) ($existing->conteudo_hash ?? '') === $contentFingerprint) {
-            return false;
+            if ($manual) {
+                $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_PARTICIPATION, null, null);
+            }
+
+            return $manual;
         }
 
         if ($existing && filled($existing->codigo_validacao)) {
@@ -161,6 +165,10 @@ class CertificateIssuer
             $existing->codigo_validacao = $code;
             $existing->conteudo_hash = $contentFingerprint;
             $existing->save();
+
+            if ($manual) {
+                $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_PARTICIPATION, null, null);
+            }
 
             return true;
         }
@@ -204,9 +212,9 @@ class CertificateIssuer
         return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
     }
 
-    public function issueActivity(User $user, Activity $activity, Event $event): bool
+    public function issueActivity(User $user, Activity $activity, Event $event, bool $manual = false): bool
     {
-        if (! $user->isParticipant()) {
+        if (! $manual && ! $user->isParticipant()) {
             return false;
         }
 
@@ -214,7 +222,7 @@ class CertificateIssuer
             return false;
         }
 
-        if (! $event->isFinalized()) {
+        if (! $manual && ! $event->isFinalized()) {
             return false;
         }
 
@@ -222,7 +230,7 @@ class CertificateIssuer
             ->where('user_id', $user->id)
             ->first();
 
-        if (! $presence || ! $presence->presente) {
+        if (! $manual && (! $presence || ! $presence->presente)) {
             return false;
         }
 
@@ -237,7 +245,11 @@ class CertificateIssuer
             ->first();
 
         if ($existing && (string) ($existing->conteudo_hash ?? '') === $contentFingerprint) {
-            return false;
+            if ($manual) {
+                $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_ACTIVITY, $activity->id, null);
+            }
+
+            return $manual;
         }
 
         if ($existing && filled($existing->codigo_validacao)) {
@@ -274,6 +286,10 @@ class CertificateIssuer
             $existing->codigo_validacao = $code;
             $existing->conteudo_hash = $contentFingerprint;
             $existing->save();
+
+            if ($manual) {
+                $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_ACTIVITY, $activity->id, null);
+            }
 
             return true;
         }
@@ -581,7 +597,7 @@ class CertificateIssuer
         return $count;
     }
 
-    public function issueReviewer(User $user, Event $event): bool
+    public function issueReviewer(User $user, Event $event, bool $resendMail = false): bool
     {
         $hours = $this->optionalEventHours($event, Certificate::TYPE_REVIEWER);
         $body = 'Certificamos que <strong>'.e($user->name).'</strong> atuou como <strong>avaliador</strong> dos trabalhos submetidos ao evento <strong>'.e($event->title).'</strong>'
@@ -603,11 +619,13 @@ class CertificateIssuer
             $user->name,
             'Avaliador',
             $hours,
-            null
+            null,
+            null,
+            $resendMail
         );
     }
 
-    public function issueOrganizer(User $user, Event $event): bool
+    public function issueOrganizer(User $user, Event $event, bool $resendMail = false): bool
     {
         $hours = $this->optionalEventHours($event, Certificate::TYPE_ORGANIZATION);
         $role = $user->isCoordinator() ? 'Coordenador' : 'Organizador';
@@ -630,7 +648,9 @@ class CertificateIssuer
             $user->name,
             $role,
             $hours,
-            null
+            null,
+            null,
+            $resendMail
         );
     }
 
@@ -670,6 +690,42 @@ class CertificateIssuer
             $role,
             $hours,
             null
+        );
+    }
+
+    public function issueManualGuest(User $user, Event $event, string $roleType): bool
+    {
+        $role = EventGuest::roleTypeLabels()[$roleType] ?? null;
+        if ($role === null || ! in_array($roleType, EventGuest::GUEST_CERTIFICATE_ROLES, true)) {
+            return false;
+        }
+
+        $hours = $this->optionalEventHours($event, Certificate::TYPE_GUEST);
+
+        return $this->persistOptional(
+            $event,
+            Certificate::TYPE_GUEST,
+            'Certificado de convidado',
+            '',
+            [
+                'user_id' => $user->id,
+                'event_guest_id' => null,
+                'work_author_id' => null,
+                'work_id' => null,
+            ],
+            [
+                'user_id' => $user->id,
+                'event_guest_id' => null,
+                'recipient_name' => $user->name,
+                'recipient_role' => $role,
+            ],
+            $user,
+            $user->name,
+            $role,
+            $hours,
+            null,
+            null,
+            true
         );
     }
 
@@ -722,7 +778,8 @@ class CertificateIssuer
         string $recipientRole,
         ?string $hours,
         ?string $workTitle,
-        ?string $bodyName = null
+        ?string $bodyName = null,
+        bool $resendMail = false
     ): bool {
         $query = Certificate::query()
             ->where('event_id', $event->id)
@@ -741,7 +798,11 @@ class CertificateIssuer
         $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser, $bodyName, $workType);
 
         if ($existing && $existing->conteudo_hash === $fingerprint) {
-            return false;
+            if ($resendMail && $notifyUser) {
+                $this->notifyCertificateAvailable($notifyUser, $event, $tipo, null, $attributes['work_id'] ?? null);
+            }
+
+            return $resendMail && $notifyUser !== null;
         }
 
         $code = $existing?->codigo_validacao ?: $this->uniqueValidationCode();
@@ -779,7 +840,7 @@ class CertificateIssuer
             Certificate::create($payload);
         }
 
-        if ($notifyUser && ! $existing) {
+        if ($notifyUser && (! $existing || $resendMail)) {
             $this->notifyCertificateAvailable($notifyUser, $event, $tipo, null, $attributes['work_id'] ?? null);
         }
 

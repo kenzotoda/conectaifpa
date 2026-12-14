@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\ActivityPresence;
 use App\Models\Certificate;
 use App\Models\Event;
+use App\Models\EventGuest;
 use App\Models\EventPresence;
 use App\Models\User;
 use App\Models\Work;
@@ -111,6 +112,13 @@ class EventCertificateController extends Controller
             'activitiesBatchBlock' => $this->activitiesBatchReadyMessage($event),
             'activityAttendanceCompleteById' => $this->activityAttendanceCompleteMap($participantIds, $activities),
             'optionalCertificateBlock' => $this->optionalCertificateReadyMessage($event),
+            'manualCertificateBlock' => $this->manualCertificateBlockedMessage($event),
+            'manualCertificateTestMode' => ! $event->isFinalized() && Event::flowUnlocked(),
+            'manualSectionNumber' => $event->acceptsSubmissions() ? 6 : 5,
+            'manualCertificateTypes' => $this->manualCertificateTypes(),
+            'manualGuestRoles' => collect(EventGuest::GUEST_CERTIFICATE_ROLES)
+                ->mapWithKeys(fn (string $role) => [$role => EventGuest::roleTypeLabels()[$role]])
+                ->all(),
             'optionalEligible' => [
                 'reviewers' => $this->certificateIssuer->eligibleReviewers($event)->count(),
                 'guests' => $this->certificateIssuer->eligibleGuests($event)->count(),
@@ -552,6 +560,108 @@ class EventCertificateController extends Controller
         );
     }
 
+    public function generateManual(Request $request, Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        if ($msg = $this->manualCertificateBlockedMessage($event)) {
+            return $this->redirectWhenBatchBlocked($event, $msg);
+        }
+
+        $request->merge([
+            'emails' => collect($request->input('emails', []))
+                ->map(fn ($email) => trim((string) $email))
+                ->filter(fn (string $email) => $email !== '')
+                ->values()
+                ->all(),
+        ]);
+
+        $data = $request->validate([
+            'tipo' => ['required', Rule::in(array_keys($this->manualCertificateTypes()))],
+            'activity_id' => ['nullable', 'integer'],
+            'guest_role' => ['nullable', 'string', Rule::in(EventGuest::GUEST_CERTIFICATE_ROLES)],
+            'emails' => ['required', 'array', 'min:1'],
+            'emails.*' => ['required', 'email'],
+        ], [
+            'tipo.required' => 'Escolha o tipo de certificado.',
+            'tipo.in' => 'Escolha participação, atividade, avaliador, convidado ou organização.',
+            'emails.required' => 'Informe o e-mail de ao menos uma conta.',
+            'emails.min' => 'Informe o e-mail de ao menos uma conta.',
+            'emails.*.email' => 'Informe um e-mail válido.',
+        ]);
+
+        $emails = collect($data['emails'])
+            ->map(fn ($email) => strtolower(trim((string) $email)))
+            ->unique()
+            ->values();
+
+        $users = User::query()
+            ->where(function ($query) use ($emails) {
+                foreach ($emails as $email) {
+                    $query->orWhereRaw('LOWER(email) = ?', [$email]);
+                }
+            })
+            ->get()
+            ->keyBy(fn (User $user) => strtolower((string) $user->email));
+
+        $missing = $emails->reject(fn (string $email) => $users->has($email))->values();
+        if ($missing->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'emails' => 'Não existe conta com este e-mail: '.$missing->implode(', ').'. A pessoa precisa criar a conta antes.',
+            ]);
+        }
+
+        $tipo = (string) $data['tipo'];
+        $activity = null;
+
+        if ($tipo === Certificate::TYPE_ACTIVITY) {
+            $activity = Activity::query()
+                ->where('event_id', $event->id)
+                ->whereNull('parent_activity_id')
+                ->find((int) ($data['activity_id'] ?? 0));
+
+            if (! $activity) {
+                throw ValidationException::withMessages([
+                    'activity_id' => 'Escolha uma atividade deste evento.',
+                ]);
+            }
+
+            if ($activity->workload_hours === null) {
+                return back()->with('msg', 'Informe a carga horária do certificado desta atividade antes de gerar.');
+            }
+        } elseif ($msg = $this->manualCertificateHoursMessage($event, $tipo)) {
+            return back()->with('msg', $msg);
+        }
+
+        if ($tipo === Certificate::TYPE_GUEST && ! filled($data['guest_role'] ?? null)) {
+            throw ValidationException::withMessages([
+                'guest_role' => 'Escolha a função que entra no certificado de convidado.',
+            ]);
+        }
+
+        $count = 0;
+        foreach ($users as $user) {
+            $issued = match ($tipo) {
+                Certificate::TYPE_PARTICIPATION => $this->certificateIssuer->issueParticipation($user, $event, true),
+                Certificate::TYPE_ACTIVITY => $this->certificateIssuer->issueActivity($user, $activity, $event, true),
+                Certificate::TYPE_REVIEWER => $this->certificateIssuer->issueReviewer($user, $event, true),
+                Certificate::TYPE_GUEST => $this->certificateIssuer->issueManualGuest($user, $event, (string) $data['guest_role']),
+                Certificate::TYPE_ORGANIZATION => $this->certificateIssuer->issueOrganizer($user, $event, true),
+                default => false,
+            };
+
+            if ($issued) {
+                $count++;
+            }
+        }
+
+        $label = $this->manualCertificateTypes()[$tipo];
+
+        return back()->with('msg', $count > 0
+            ? "Geração manual ({$label}): {$count} certificado(s). O e-mail foi enviado para as contas informadas."
+            : "Geração manual ({$label}): nenhum certificado foi emitido.");
+    }
+
     public function issuedList(Event $event)
     {
         $this->authorizeCoordinator($event);
@@ -745,6 +855,52 @@ class EventCertificateController extends Controller
         }
 
         return back()->with('msg', $message);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function manualCertificateTypes(): array
+    {
+        return [
+            Certificate::TYPE_PARTICIPATION => 'Participação',
+            Certificate::TYPE_ACTIVITY => 'Atividade',
+            Certificate::TYPE_REVIEWER => 'Avaliador',
+            Certificate::TYPE_GUEST => 'Convidado',
+            Certificate::TYPE_ORGANIZATION => 'Organização',
+        ];
+    }
+
+    private function manualCertificateBlockedMessage(Event $event): ?string
+    {
+        if ($message = $this->globalCertificateBlockedMessage($event)) {
+            return $message;
+        }
+
+        if (! $event->isFinalized() && ! Event::flowUnlocked()) {
+            return 'Finalize o evento para gerar certificados manuais.';
+        }
+
+        return null;
+    }
+
+    private function manualCertificateHoursMessage(Event $event, string $tipo): ?string
+    {
+        return match ($tipo) {
+            Certificate::TYPE_PARTICIPATION => $event->certificate_total_hours === null
+                ? 'Informe a carga horária do certificado de participação na criação ou na edição do evento.'
+                : null,
+            Certificate::TYPE_REVIEWER => $event->certificate_reviewer_hours === null
+                ? 'Informe a carga horária do certificado de avaliador na edição do evento.'
+                : null,
+            Certificate::TYPE_GUEST => $event->certificate_guest_hours === null
+                ? 'Informe a carga horária do certificado de convidado na edição do evento.'
+                : null,
+            Certificate::TYPE_ORGANIZATION => $event->certificate_organization_hours === null
+                ? 'Informe a carga horária do certificado de organização na edição do evento.'
+                : null,
+            default => null,
+        };
     }
 
     /** Requisito comum antes de gerar qualquer tipo de certificado deste evento. */

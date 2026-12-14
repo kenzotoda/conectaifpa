@@ -188,6 +188,7 @@ Route::middleware(['auth', 'managesEvent'])->group(function () {
     Route::post('/events/{event}/certificates/generate/guests', [EventCertificateController::class, 'generateGuests'])->name('events.certificates.generate.guests');
     Route::post('/events/{event}/certificates/generate/organization', [EventCertificateController::class, 'generateOrganization'])->name('events.certificates.generate.organization');
     Route::post('/events/{event}/certificates/generate/coauthors', [EventCertificateController::class, 'generateCoauthors'])->name('events.certificates.generate.coauthors');
+    Route::post('/events/{event}/certificates/generate/manual', [EventCertificateController::class, 'generateManual'])->name('events.certificates.generate.manual');
     Route::post('/events/{event}/certificates/generate/activities-all', [EventCertificateController::class, 'generateActivitiesAll'])->name('events.certificates.generate.activities-all');
     Route::get('/events/{event}/certificates/issued', [EventCertificateController::class, 'issuedList'])->name('events.certificates.issued');
 

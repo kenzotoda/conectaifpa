@@ -11,6 +11,13 @@ class CertificateCanvas
 
     public const MIN_HEIGHT = 1240;
 
+    /** Largura da prévia em px na página de certificados, com a coluna em max-w-5xl. */
+    public const PREVIEW_STAGE_WIDTH = 918.4;
+
+    public const PREVIEW_PX_PER_UNIT = 0.72;
+
+    public const PREVIEW_MIN_PX = 8.0;
+
     /**
      * @return array<string, string>
      */
@@ -224,6 +231,25 @@ class CertificateCanvas
         }
 
         return implode('<br>', $kept);
+    }
+
+    /**
+     * A prévia desenha a fonte em pixels na largura fixa da página de certificados.
+     * O PDF usa a mesma fração da folha A4, em pontos.
+     */
+    public static function previewFontPx(float $size): float
+    {
+        return max(self::PREVIEW_MIN_PX, $size * self::PREVIEW_PX_PER_UNIT);
+    }
+
+    public static function pageWidthPt(): float
+    {
+        return 297 * 72 / 25.4;
+    }
+
+    public static function fontSizePt(float $size): float
+    {
+        return round(self::previewFontPx($size) / self::PREVIEW_STAGE_WIDTH * self::pageWidthPt(), 2);
     }
 
     public static function revision(Event $event): string

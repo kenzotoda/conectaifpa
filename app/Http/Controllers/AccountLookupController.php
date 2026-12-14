@@ -17,7 +17,7 @@ class AccountLookupController extends Controller
         $canDesignate = $viewer->isCoordinator() || $viewer->organizedEvents()->exists();
 
         $allowed = match (true) {
-            $canDesignate => [User::ROLE_PARTICIPANT, User::ROLE_GUEST, User::ROLE_ORGANIZER],
+            $canDesignate => [User::ROLE_PARTICIPANT, User::ROLE_GUEST, User::ROLE_ORGANIZER, 'conta'],
             $viewer->isParticipant() => [User::ROLE_PARTICIPANT],
             default => [],
         };
@@ -37,11 +37,11 @@ class AccountLookupController extends Controller
             ->whereRaw('LOWER(email) = ?', [$email])
             ->first();
 
-        $acceptsAnyAccount = in_array($role, [User::ROLE_GUEST, User::ROLE_ORGANIZER], true);
+        $acceptsAnyAccount = in_array($role, [User::ROLE_GUEST, User::ROLE_ORGANIZER, 'conta'], true);
 
         if (! $user || (! $acceptsAnyAccount && $user->role !== $role)) {
             $message = match ($role) {
-                User::ROLE_GUEST, User::ROLE_ORGANIZER => 'Não existe conta com este e-mail. A pessoa precisa criar a conta antes.',
+                User::ROLE_GUEST, User::ROLE_ORGANIZER, 'conta' => 'Não existe conta com este e-mail. A pessoa precisa criar a conta antes.',
                 default => 'Não existe conta de participante com este e-mail. A pessoa precisa criar a conta antes.',
             };
 

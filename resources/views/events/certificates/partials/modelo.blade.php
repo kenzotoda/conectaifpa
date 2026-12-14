@@ -143,6 +143,9 @@ document.addEventListener('DOMContentLoaded', function () {
     var texts = @json($certificateTexts);
     var defaults = @json($certificateDefaults);
     var layout = @json($certificateLayout);
+    var previewStageWidth = @json(\App\Services\CertificateCanvas::PREVIEW_STAGE_WIDTH);
+    var previewPxPerUnit = @json(\App\Services\CertificateCanvas::PREVIEW_PX_PER_UNIT);
+    var previewMinPx = @json(\App\Services\CertificateCanvas::PREVIEW_MIN_PX);
     var sample = @json($certificateSample);
     var bold = ['nome', 'evento', 'trabalho', 'tipo_trabalho', 'atividade', 'tipo_atividade', 'funcao', 'organizacao', 'instituicao', 'carga_horaria'];
     var typeInput = document.getElementById('certificate-type');
@@ -212,7 +215,9 @@ document.addEventListener('DOMContentLoaded', function () {
         stageText.style.left = text.x + '%';
         stageText.style.top = text.y + '%';
         stageText.style.width = text.w + '%';
-        stageText.style.fontSize = Math.max(8, text.size * 0.72) + 'px';
+        var stageWidth = document.getElementById('cert-stage').getBoundingClientRect().width || previewStageWidth;
+        var fontPx = Math.max(previewMinPx, text.size * previewPxPerUnit) * (stageWidth / previewStageWidth);
+        stageText.style.fontSize = fontPx + 'px';
         stageText.style.color = text.color;
         stageText.style.textAlign = text.align;
         stageText.style.fontWeight = text.weight;
@@ -368,6 +373,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     showType(typeInput.value);
+    window.addEventListener('resize', paint);
 });
 </script>
 @endpush

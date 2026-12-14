@@ -109,6 +109,8 @@ class CertificateDocumentTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('data:image/jpeg;base64', $html);
+        $this->assertStringContainsString('font-size: '.number_format(CertificateCanvas::fontSizePt(13), 2, '.', '').'pt', $html);
+        $this->assertStringNotContainsString('font-size: 13.00pt', $html);
         $this->assertStringContainsString('Ana Discente', $html);
         $this->assertStringNotContainsString('Maria Souza', $html);
         $this->assertStringNotContainsString('sign-block', $html);

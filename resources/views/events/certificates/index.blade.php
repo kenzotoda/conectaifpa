@@ -37,6 +37,7 @@
             @endif
             <li><a href="#cert-atividades" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">@if($event->acceptsSubmissions())4.@else 3. @endif Atividades</a></li>
             <li><a href="#cert-funcoes" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">@if($event->acceptsSubmissions())5.@else 4. @endif Avaliador, convidado e organização</a></li>
+            <li><a href="#cert-manual" class="dash-link font-medium no-underline rounded-lg px-2 py-1 -mx-2">{{ $manualSectionNumber }}. Gerar manualmente</a></li>
         </ul>
     </nav>
 
@@ -354,6 +355,86 @@
             </div>
         </div>
     </section>
+
+    <section id="cert-manual" class="dash-card scroll-mt-6 overflow-hidden rounded-2xl">
+        <div class="dash-accent" aria-hidden="true"></div>
+        <div class="p-6 sm:p-7 space-y-5">
+            <div class="flex flex-wrap items-start gap-4">
+                <span class="dash-avatar inline-flex h-11 min-w-[2.75rem] shrink-0 items-center justify-center rounded-xl text-sm font-bold">{{ $manualSectionNumber }}</span>
+                <div class="min-w-0 flex-1">
+                    <h2 class="dash-title text-lg font-bold tracking-tight m-0">Gerar certificado manual</h2>
+                    <p class="text-sm text-slate-600 m-0 mt-2 leading-relaxed">Emite participação, atividade, avaliador, convidado ou organização para quem já tem conta. O PDF usa o modelo e o texto desse tipo no tópico 1. Nome, carga horária e demais dados vêm da conta, do evento e, na atividade, da atividade escolhida. Cada geração envia o e-mail para as contas informadas, e a pessoa vê o PDF em Meus certificados.</p>
+                    <p class="text-sm text-slate-600 m-0 mt-2 leading-relaxed">Esta geração fica só no certificado. Ela não inscreve a pessoa, não marca presença e não altera avaliadores, convidados ou organização.</p>
+                </div>
+            </div>
+
+            @if($manualCertificateBlock)
+                <span class="text-sm text-amber-950 bg-amber-50 border border-amber-200/90 rounded-xl px-4 py-3 inline-block max-w-xl shadow-sm">{{ $manualCertificateBlock }}</span>
+            @else
+                @if($manualCertificateTestMode)
+                    <p class="text-sm text-amber-900 m-0 max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">Liberação de fluxo ativa neste ambiente. A geração manual está disponível para teste antes da finalização.</p>
+                @endif
+                @include('partials.account-lookup')
+                <form action="{{ route('events.certificates.generate.manual', $event) }}" method="POST" class="space-y-4 cert-batch-swal-confirm" data-swal-title="Gerar certificados manuais" data-swal-text="Os PDFs serão emitidos para as contas informadas e o e-mail será enviado, mesmo que o certificado já exista. Ninguém será inscrito no evento.">
+                    @csrf
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <label class="block text-sm">
+                            <span class="block font-medium text-slate-800 mb-1.5">Tipo</span>
+                            <select id="manual-cert-tipo" name="tipo" required class="dash-field w-full px-4 py-3 rounded-xl text-sm" data-activity-tipo="{{ \App\Models\Certificate::TYPE_ACTIVITY }}" data-guest-tipo="{{ \App\Models\Certificate::TYPE_GUEST }}">
+                                <option value="">Escolha</option>
+                                @foreach($manualCertificateTypes as $tipo => $label)
+                                    <option value="{{ $tipo }}" @selected(old('tipo') === $tipo)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <div id="manual-activity-field" class="text-sm" @if(old('tipo') !== \App\Models\Certificate::TYPE_ACTIVITY) hidden @endif>
+                            <label class="block font-medium text-slate-800 mb-1.5" for="manual-cert-activity">Atividade</label>
+                            <select id="manual-cert-activity" name="activity_id" class="dash-field w-full px-4 py-3 rounded-xl text-sm">
+                                <option value="">Escolha</option>
+                                @foreach($activities as $activity)
+                                    <option value="{{ $activity->id }}" @selected((string) old('activity_id') === (string) $activity->id)>{{ $activity->title }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div id="manual-guest-field" class="text-sm" @if(old('tipo') !== \App\Models\Certificate::TYPE_GUEST) hidden @endif>
+                            <label class="block font-medium text-slate-800 mb-1.5" for="manual-cert-role">Função no certificado de convidado</label>
+                            <select id="manual-cert-role" name="guest_role" class="dash-field w-full px-4 py-3 rounded-xl text-sm">
+                                <option value="">Escolha</option>
+                                @foreach($manualGuestRoles as $role => $label)
+                                    <option value="{{ $role }}" @selected(old('guest_role') === $role)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-sm font-medium text-slate-800 m-0">Contas</p>
+                            <button type="button" id="manual-add-account" class="dash-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold">Adicionar outra conta</button>
+                        </div>
+                        <div id="manual-account-list" class="space-y-3">
+                            @php
+                                $oldEmails = old('emails', ['']);
+                                if (! is_array($oldEmails) || $oldEmails === []) {
+                                    $oldEmails = [''];
+                                }
+                            @endphp
+                            @foreach($oldEmails as $oldEmail)
+                                <div class="manual-account-row account-lookup grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 items-start">
+                                    <div>
+                                        <input type="email" name="emails[]" value="{{ $oldEmail }}" class="account-lookup-email dash-field w-full px-4 py-3 rounded-xl text-sm" data-lookup-role="conta" placeholder="E-mail de uma conta já criada" autocomplete="off">
+                                        <p class="account-lookup-status text-xs text-slate-500 m-0 mt-1"></p>
+                                    </div>
+                                    <p class="account-lookup-name m-0 px-4 py-3 rounded-xl text-sm bg-slate-50 text-slate-400" data-placeholder="Nome da conta" style="user-select: none; -webkit-user-select: none;">Nome da conta</p>
+                                    <button type="button" class="manual-remove-account dash-btn-secondary px-3 py-3 rounded-xl text-xs font-semibold">Remover</button>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                    <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Gerar certificados manuais</button>
+                </form>
+            @endif
+        </div>
+    </section>
 </div>
 </div>
 @endsection
@@ -387,6 +468,69 @@ document.addEventListener('DOMContentLoaded', function () {
                     input.checked = check;
                 });
             });
+        });
+    }
+
+    var manualTipo = document.getElementById('manual-cert-tipo');
+    var manualActivity = document.getElementById('manual-activity-field');
+    var manualGuest = document.getElementById('manual-guest-field');
+    var manualList = document.getElementById('manual-account-list');
+
+    function syncManualCertificateFields() {
+        if (!manualTipo) {
+            return;
+        }
+        var tipo = manualTipo.value;
+        if (manualActivity) {
+            manualActivity.hidden = tipo !== manualTipo.getAttribute('data-activity-tipo');
+        }
+        if (manualGuest) {
+            manualGuest.hidden = tipo !== manualTipo.getAttribute('data-guest-tipo');
+        }
+    }
+
+    if (manualTipo) {
+        manualTipo.addEventListener('change', syncManualCertificateFields);
+        syncManualCertificateFields();
+    }
+
+    var manualAdd = document.getElementById('manual-add-account');
+    if (manualAdd && manualList) {
+        manualAdd.addEventListener('click', function () {
+            var row = manualList.querySelector('.manual-account-row');
+            if (!row) {
+                return;
+            }
+            var copy = row.cloneNode(true);
+            copy.querySelectorAll('input').forEach(function (input) {
+                input.value = '';
+                delete input.dataset.accountState;
+            });
+            var copiedName = copy.querySelector('.account-lookup-name');
+            if (copiedName && copiedName.tagName !== 'INPUT' && copiedName.tagName !== 'TEXTAREA') {
+                copiedName.textContent = copiedName.getAttribute('data-placeholder') || '';
+                copiedName.classList.add('text-slate-400');
+                copiedName.classList.remove('text-slate-800');
+            }
+            var status = copy.querySelector('.account-lookup-status');
+            if (status) {
+                status.textContent = '';
+            }
+            manualList.appendChild(copy);
+            if (window.scrollAddedIntoView) {
+                window.scrollAddedIntoView(copy);
+            }
+        });
+
+        manualList.addEventListener('click', function (event) {
+            var button = event.target.closest('.manual-remove-account');
+            if (!button || manualList.querySelectorAll('.manual-account-row').length < 2) {
+                return;
+            }
+            var row = button.closest('.manual-account-row');
+            if (row) {
+                row.remove();
+            }
         });
     }
 

@@ -4,7 +4,7 @@
     $textLeft = number_format(297 * ((float) $text['x']) / 100, 2, '.', '');
     $textTop = number_format(210 * ((float) $text['y']) / 100, 2, '.', '');
     $textWidth = number_format(297 * ((float) $text['w']) / 100, 2, '.', '');
-    $textSize = number_format((float) $text['size'], 2, '.', '');
+    $textSize = number_format(\App\Services\CertificateCanvas::fontSizePt((float) $text['size']), 2, '.', '');
     $textLineHeight = number_format((float) ($text['lineHeight'] ?? 1.45), 2, '.', '');
     $textColor = (string) $text['color'];
     $textAlign = (string) $text['align'];

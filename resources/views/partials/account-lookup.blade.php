@@ -19,6 +19,20 @@
                     });
                 };
 
+                function writeLookupField(field, value) {
+                    if (!field) {
+                        return;
+                    }
+                    if (field.tagName === 'INPUT' || field.tagName === 'TEXTAREA') {
+                        field.value = value;
+                        return;
+                    }
+                    const placeholder = field.getAttribute('data-placeholder') || '';
+                    field.textContent = value !== '' ? value : placeholder;
+                    field.classList.toggle('text-slate-400', value === '');
+                    field.classList.toggle('text-slate-800', value !== '');
+                }
+
                 async function lookup(input) {
                     const box = input.closest('.account-lookup');
                     if (!box) {
@@ -30,8 +44,8 @@
                     const email = input.value.trim();
                     if (email === '') {
                         input.dataset.accountState = '';
-                        if (name) name.value = '';
-                        if (extra) extra.value = '';
+                        writeLookupField(name, '');
+                        writeLookupField(extra, '');
                         if (status) status.textContent = '';
                         return;
                     }
@@ -52,16 +66,16 @@
                     const data = await response.json();
                     if (!data.found) {
                         input.dataset.accountState = 'missing';
-                        if (name) name.value = '';
-                        if (extra) extra.value = '';
+                        writeLookupField(name, '');
+                        writeLookupField(extra, '');
                         if (status) status.textContent = data.message || 'Conta não encontrada.';
                         input.setAttribute('aria-invalid', 'true');
                         return;
                     }
                     input.dataset.accountState = 'found';
                     input.removeAttribute('aria-invalid');
-                    if (name) name.value = data.name || '';
-                    if (extra) extra.value = data.institution || '';
+                    writeLookupField(name, data.name || '');
+                    writeLookupField(extra, data.institution || '');
                     if (status) status.textContent = 'Conta encontrada.';
                 }
 

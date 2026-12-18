@@ -486,6 +486,88 @@ class EventCertificateController extends Controller
         );
     }
 
+    public function generateBatchPlan(Request $request, Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        $batch = (string) $request->validate([
+            'batch' => ['required', Rule::in($this->certificateBatchNames())],
+        ])['batch'];
+
+        if ($message = $this->batchBlockedMessage($event, $batch)) {
+            return response()->json(['ok' => false, 'message' => $message], 422);
+        }
+
+        $targets = $this->certificateIssuer->batchTargets($event, $batch);
+
+        return response()->json([
+            'ok' => true,
+            'total' => count($targets),
+            'targets' => $targets,
+        ]);
+    }
+
+    public function generateBatchItem(Request $request, Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        $data = $request->validate([
+            'batch' => ['required', Rule::in($this->certificateBatchNames())],
+            'kind' => ['required', 'string', 'max:40'],
+            'id' => ['required', 'integer', 'min:1'],
+            'activity_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        if ($message = $this->batchBlockedMessage($event, $data['batch'])) {
+            return response()->json(['ok' => false, 'message' => $message], 422);
+        }
+
+        if (! $this->batchAllowsKind($data['batch'], $data['kind'])) {
+            return response()->json(['ok' => false, 'message' => 'Este item não pertence ao lote escolhido.'], 422);
+        }
+
+        try {
+            $updated = $this->certificateIssuer->issueBatchTarget($event, $data);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'ok' => false,
+                'message' => $this->certificateBatchError($exception),
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'updated' => $updated,
+        ]);
+    }
+
+    public function generateBatchNotice(Request $request, Event $event)
+    {
+        $this->authorizeCoordinator($event);
+
+        $data = $request->validate([
+            'batch' => ['required', Rule::in($this->certificateBatchNames())],
+            'updated' => ['required', 'integer', 'min:0'],
+            'stopped' => ['sometimes', 'boolean'],
+            'message' => ['nullable', 'string', 'max:400'],
+        ]);
+
+        $stopped = (bool) ($data['stopped'] ?? false);
+        $message = $stopped
+            ? trim((string) ($data['message'] ?? ''))
+            : $this->batchResultMessage($data['batch'], (int) $data['updated']);
+
+        if ($message === '') {
+            $message = 'A geração parou antes do fim. Os certificados já gravados continuam na lista. Clique em gerar de novo para continuar.';
+        }
+
+        session()->flash('msg', $message);
+
+        return response()->json(['ok' => true]);
+    }
+
     public function updateOptionalCertificates(Request $request, Event $event)
     {
         $this->authorizeCoordinator($event);
@@ -785,6 +867,83 @@ class EventCertificateController extends Controller
             "Geração ({$label}): %d certificado(s) emitido(s) ou PDF atualizado(s).",
             "Geração ({$label}): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis."
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function certificateBatchNames(): array
+    {
+        return ['participation', 'presentations', 'activities', 'reviewers', 'guests', 'organization'];
+    }
+
+    private function batchBlockedMessage(Event $event, string $batch): ?string
+    {
+        return match ($batch) {
+            'participation' => $this->participationBatchReadyMessage($event),
+            'presentations' => $event->acceptsSubmissions()
+                ? $this->presentationsBatchReadyMessage($event)
+                : 'Este evento não aceita submissão de trabalhos.',
+            'activities' => $this->activitiesBatchReadyMessage($event),
+            'reviewers' => $event->certificate_reviewer_hours === null
+                ? 'Informe a carga horária do certificado de avaliador na edição do evento.'
+                : $this->optionalCertificateReadyMessage($event),
+            'guests' => $event->certificate_guest_hours === null
+                ? 'Informe a carga horária do certificado de convidado na edição do evento.'
+                : $this->optionalCertificateReadyMessage($event),
+            'organization' => $event->certificate_organization_hours === null
+                ? 'Informe a carga horária do certificado de organização na edição do evento.'
+                : $this->optionalCertificateReadyMessage($event),
+            default => 'Lote de certificados desconhecido.',
+        };
+    }
+
+    private function batchAllowsKind(string $batch, string $kind): bool
+    {
+        $allowed = match ($batch) {
+            'participation' => ['participation'],
+            'presentations' => ['presentation', 'coauthor'],
+            'activities' => ['activity'],
+            'reviewers' => ['reviewer'],
+            'guests' => ['guest'],
+            'organization' => ['organization'],
+            default => [],
+        };
+
+        return in_array($kind, $allowed, true);
+    }
+
+    private function batchResultMessage(string $batch, int $count): string
+    {
+        [$success, $empty] = match ($batch) {
+            'participation' => [
+                'Geração em lote (participação): %d certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão.',
+                'Geração em lote (participação): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda.',
+            ],
+            'presentations' => [
+                'Geração em lote (apresentação): %d certificado(s) emitido(s) ou PDF atualizado(s), incluindo os coautores com o mesmo texto.',
+                'Geração em lote (apresentação): nada a emitir ou atualizar. Verifique trabalhos «Apresentado», dados salvos na lista ou se o conteúdo já coincide com o certificado emitido.',
+            ],
+            'activities' => [
+                'Geração em lote (atividades): %d certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão.',
+                'Geração em lote (atividades): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda, e só sai para quem teve a presença marcada.',
+            ],
+            'reviewers' => [
+                'Geração (avaliador): %d certificado(s) emitido(s) ou PDF atualizado(s).',
+                'Geração (avaliador): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis.',
+            ],
+            'guests' => [
+                'Geração (convidado): %d certificado(s) emitido(s) ou PDF atualizado(s).',
+                'Geração (convidado): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis.',
+            ],
+            'organization' => [
+                'Geração (organização): %d certificado(s) emitido(s) ou PDF atualizado(s).',
+                'Geração (organização): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis.',
+            ],
+            default => ['%d certificado(s).', 'Nenhum certificado foi emitido.'],
+        };
+
+        return $count > 0 ? sprintf($success, $count) : $empty;
     }
 
     /**

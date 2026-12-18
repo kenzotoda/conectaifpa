@@ -601,6 +601,259 @@ class CertificateIssuer
         return $count;
     }
 
+    /**
+     * Um item por requisição, para a geração em lote não estourar o tempo do gateway.
+     *
+     * @return list<array{kind: string, id: int, activity_id?: int, label: string}>
+     */
+    public function batchTargets(Event $event, string $batch): array
+    {
+        return match ($batch) {
+            'participation' => $this->participationTargets($event),
+            'presentations' => array_merge($this->presentationTargets($event), $this->coauthorTargets($event)),
+            'activities' => $this->activityTargets($event),
+            'reviewers' => $this->userTargets($this->eligibleReviewers($event), 'reviewer'),
+            'guests' => $this->guestTargets($event),
+            'organization' => $this->userTargets($event->organizers()->get(), 'organization'),
+            default => [],
+        };
+    }
+
+    /**
+     * @param  array{kind?: string, id?: int, activity_id?: int}  $target
+     */
+    public function issueBatchTarget(Event $event, array $target): bool
+    {
+        $kind = (string) ($target['kind'] ?? '');
+        $id = (int) ($target['id'] ?? 0);
+        if ($id <= 0) {
+            return false;
+        }
+
+        return match ($kind) {
+            'participation' => $this->issueUserTarget($id, fn (User $user) => $this->issueParticipation($user, $event)),
+            'reviewer' => $this->issueUserTarget($id, fn (User $user) => $this->issueReviewer($user, $event)),
+            'organization' => $this->issueOrganizerTarget($event, $id),
+            'presentation' => $this->issuePresentationTarget($event, $id),
+            'coauthor' => $this->issueCoauthorTarget($event, $id),
+            'activity' => $this->issueActivityTarget($event, $id, (int) ($target['activity_id'] ?? 0)),
+            'guest' => $this->issueGuestTarget($event, $id),
+            default => false,
+        };
+    }
+
+    /**
+     * @return list<array{kind: string, id: int, label: string}>
+     */
+    private function participationTargets(Event $event): array
+    {
+        $targets = [];
+        $presences = EventPresence::query()
+            ->where('event_id', $event->id)
+            ->where('presente', true)
+            ->with('user')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($presences as $presence) {
+            $user = $presence->user;
+            if (! $user || ! $user->isParticipant()) {
+                continue;
+            }
+            $targets[] = ['kind' => 'participation', 'id' => (int) $user->id, 'label' => (string) $user->name];
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @return list<array{kind: string, id: int, label: string}>
+     */
+    private function presentationTargets(Event $event): array
+    {
+        $works = Work::query()
+            ->where('event_id', $event->id)
+            ->whereHas('presentation', fn ($q) => $q->where('attendance_status', WorkPresentation::ATTENDANCE_APRESENTADO))
+            ->with(['presentation', 'authors'])
+            ->orderBy('id')
+            ->get();
+
+        $pending = [];
+        foreach ($works as $work) {
+            $userId = $this->mainPresenterUserId($work);
+            if ($userId !== null) {
+                $pending[] = [$work, $userId];
+            }
+        }
+
+        $users = User::query()
+            ->whereIn('id', array_column($pending, 1))
+            ->get()
+            ->keyBy('id');
+
+        $targets = [];
+        foreach ($pending as [$work, $userId]) {
+            $user = $users->get($userId);
+            if (! $user || ! $user->isParticipant()) {
+                continue;
+            }
+            $title = trim((string) $work->title);
+            $targets[] = [
+                'kind' => 'presentation',
+                'id' => (int) $work->id,
+                'label' => $title !== '' ? $title : (string) $user->name,
+            ];
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @return list<array{kind: string, id: int, label: string}>
+     */
+    private function coauthorTargets(Event $event): array
+    {
+        $targets = [];
+        foreach ($this->eligibleCoauthors($event) as $author) {
+            $targets[] = [
+                'kind' => 'coauthor',
+                'id' => (int) $author->id,
+                'label' => (string) $author->author_name,
+            ];
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @return list<array{kind: string, id: int, activity_id: int, label: string}>
+     */
+    private function activityTargets(Event $event): array
+    {
+        $targets = [];
+        $activities = $event->activities()->whereNull('parent_activity_id')->orderBy('start_at')->orderBy('id')->get();
+
+        foreach ($activities as $activity) {
+            $presences = $activity->activityPresences()->where('presente', true)->with('user')->orderBy('id')->get();
+            foreach ($presences as $presence) {
+                $user = $presence->user;
+                if (! $user || ! $user->isParticipant()) {
+                    continue;
+                }
+                $targets[] = [
+                    'kind' => 'activity',
+                    'id' => (int) $user->id,
+                    'activity_id' => (int) $activity->id,
+                    'label' => $user->name.' · '.$activity->title,
+                ];
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @param  Collection<int, User>  $users
+     * @return list<array{kind: string, id: int, label: string}>
+     */
+    private function userTargets(Collection $users, string $kind): array
+    {
+        $targets = [];
+        foreach ($users as $user) {
+            $targets[] = ['kind' => $kind, 'id' => (int) $user->id, 'label' => (string) $user->name];
+        }
+
+        return $targets;
+    }
+
+    /**
+     * @return list<array{kind: string, id: int, label: string}>
+     */
+    private function guestTargets(Event $event): array
+    {
+        $targets = [];
+        foreach ($this->eligibleGuests($event) as $guest) {
+            $targets[] = ['kind' => 'guest', 'id' => (int) $guest->id, 'label' => (string) $guest->name];
+        }
+
+        return $targets;
+    }
+
+    private function issueUserTarget(int $userId, callable $issue): bool
+    {
+        $user = User::query()->find($userId);
+
+        return $user ? (bool) $issue($user) : false;
+    }
+
+    private function issueOrganizerTarget(Event $event, int $userId): bool
+    {
+        $user = User::query()->find($userId);
+        if (! $user || ! $event->organizers()->where('users.id', $user->id)->exists()) {
+            return false;
+        }
+
+        return $this->issueOrganizer($user, $event);
+    }
+
+    private function issuePresentationTarget(Event $event, int $workId): bool
+    {
+        $work = Work::query()
+            ->where('event_id', $event->id)
+            ->whereKey($workId)
+            ->with(['presentation', 'authors'])
+            ->first();
+        if (! $work) {
+            return false;
+        }
+
+        $userId = $this->mainPresenterUserId($work);
+        $user = $userId ? User::query()->find($userId) : null;
+        if (! $user) {
+            return false;
+        }
+
+        return $this->issuePresentation($user, $work, $event);
+    }
+
+    private function issueCoauthorTarget(Event $event, int $authorId): bool
+    {
+        $author = WorkAuthor::query()
+            ->whereKey($authorId)
+            ->whereHas('work', fn ($query) => $query->where('event_id', $event->id))
+            ->first();
+        if (! $author) {
+            return false;
+        }
+
+        return $this->issueCoauthor($author, $event);
+    }
+
+    private function issueActivityTarget(Event $event, int $userId, int $activityId): bool
+    {
+        if ($activityId <= 0) {
+            return false;
+        }
+
+        $activity = Activity::query()->where('event_id', $event->id)->whereKey($activityId)->first();
+        $user = User::query()->find($userId);
+        if (! $activity || ! $user) {
+            return false;
+        }
+
+        return $this->issueActivity($user, $activity, $event);
+    }
+
+    private function issueGuestTarget(Event $event, int $guestId): bool
+    {
+        $guest = EventGuest::query()->where('event_id', $event->id)->whereKey($guestId)->first();
+        if (! $guest) {
+            return false;
+        }
+
+        return $this->issueNamedGuest($guest, $event, Certificate::TYPE_GUEST);
+    }
+
     public function issueReviewer(User $user, Event $event, bool $resendMail = false): bool
     {
         $hours = $this->optionalEventHours($event, Certificate::TYPE_REVIEWER);

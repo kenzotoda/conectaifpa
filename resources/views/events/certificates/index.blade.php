@@ -142,7 +142,7 @@
             </div>
             <div class="rounded-xl border border-slate-100 bg-slate-50/50 px-4 py-4 sm:px-5">
                 @unless($participationBatchBlock)
-                    <form action="{{ route('events.certificates.generate.participation', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-swal-title="Gerar em lote: participação" data-swal-text="Confirma a geração em lote dos certificados de participação? O PDF já existente é regravado só quando o texto muda, e o e-mail sai apenas na primeira emissão.">
+                    <form action="{{ route('events.certificates.generate.participation', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-cert-batch="participation" data-swal-title="Gerar em lote: participação" data-swal-text="Confirma a geração em lote dos certificados de participação? O PDF já existente é regravado só quando o texto muda, e o e-mail sai apenas na primeira emissão.">
                         @csrf
                         <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Gerar certificados de participação</button>
                     </form>
@@ -223,7 +223,7 @@
 
                 <div class="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-4 sm:px-5 space-y-2">
                     @if(blank($presentationsBatchBlock))
-                        <form action="{{ route('events.certificates.generate.presentations', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-swal-title="Gerar em lote: apresentação de trabalhos" data-swal-text="Confirma a geração em lote dos certificados de apresentação? Inclui trabalhos marcados como Apresentado e também os coautores, com o mesmo texto e todos os autores. Emite certificados novos ou atualiza o PDF quando os dados salvos tiverem mudado.">
+                        <form action="{{ route('events.certificates.generate.presentations', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-cert-batch="presentations" data-swal-title="Gerar em lote: apresentação de trabalhos" data-swal-text="Confirma a geração em lote dos certificados de apresentação? Inclui trabalhos marcados como Apresentado e também os coautores, com o mesmo texto e todos os autores. Emite certificados novos ou atualiza o PDF quando os dados salvos tiverem mudado. A tela permanece aberta, com o carregamento, até o último PDF.">
                             @csrf
                             <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Gerar certificados de apresentação</button>
                         </form>
@@ -258,7 +258,7 @@
             </div>
             @if(blank($activitiesBatchBlock))
                 <div class="dash-panel rounded-xl px-4 py-4 sm:px-5">
-                    <form action="{{ route('events.certificates.generate.activities-all', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-swal-title="Gerar em lote: certificados de atividades" data-swal-text="Confirma a geração em lote dos certificados de todas as atividades? Em uma única operação, emite certificados para participantes presentes que ainda não possuem certificado em cada atividade apta.">
+                    <form action="{{ route('events.certificates.generate.activities-all', $event) }}" method="POST" class="inline-block cert-batch-swal-confirm" data-cert-batch="activities" data-swal-title="Gerar em lote: certificados de atividades" data-swal-text="Confirma a geração em lote dos certificados de todas as atividades? Emite ou atualiza o PDF de quem teve presença marcada. A tela permanece aberta, com o carregamento, até o último PDF.">
                         @csrf
                         <button type="submit" class="dash-btn inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-sm font-semibold">Gerar certificados de atividades</button>
                     </form>
@@ -343,7 +343,7 @@
                         </p>
                         <p class="m-0 text-sm text-slate-600">Carga horária: <strong>{{ $hoursLabel ?? 'não informada' }}</strong></p>
                         @if($hoursLabel && ! $optionalCertificateBlock)
-                            <form action="{{ route($generateRoute, $event) }}" method="POST" class="mt-auto cert-batch-swal-confirm" data-swal-title="{{ $buttonLabel }}" data-swal-text="{{ $swalText }}">
+                            <form action="{{ route($generateRoute, $event) }}" method="POST" class="mt-auto cert-batch-swal-confirm" data-cert-batch="{{ $key }}" data-swal-title="{{ $buttonLabel }}" data-swal-text="{{ $swalText }}">
                                 @csrf
                                 <button type="submit" class="dash-btn inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold">{{ $buttonLabel }}</button>
                             </form>
@@ -436,6 +436,16 @@
         </div>
     </section>
 </div>
+</div>
+
+<div id="cert-batch-loading" class="cert-batch-loading hidden" role="alertdialog" aria-modal="true" aria-labelledby="cert-batch-loading-title" aria-live="polite" data-plan-url="{{ route('events.certificates.generate.plan', $event) }}" data-item-url="{{ route('events.certificates.generate.item', $event) }}" data-notice-url="{{ route('events.certificates.generate.notice', $event) }}">
+    <div class="w-full max-w-md rounded-2xl bg-white px-6 py-7 text-center shadow-xl">
+        <img src="{{ asset('images/cert-loading.svg') }}" alt="" width="72" height="72" class="mx-auto">
+        <h2 id="cert-batch-loading-title" class="dash-title text-lg font-bold m-0 mt-4">Gerando certificados</h2>
+        <p id="cert-batch-loading-count" class="text-sm text-slate-700 m-0 mt-2">Preparando a lista…</p>
+        <p id="cert-batch-loading-label" class="text-sm font-medium text-slate-900 m-0 mt-2 min-h-[1.25rem]"></p>
+        <p class="text-xs text-slate-500 m-0 mt-4 leading-relaxed">Não feche esta página. Cada PDF é gerado em seguida, até o último.</p>
+    </div>
 </div>
 @endsection
 
@@ -534,6 +544,110 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    function runCertificateBatch(form) {
+        var overlay = document.getElementById('cert-batch-loading');
+        var countEl = document.getElementById('cert-batch-loading-count');
+        var labelEl = document.getElementById('cert-batch-loading-label');
+        var tokenInput = form.querySelector('input[name="_token"]');
+        var token = tokenInput ? tokenInput.value : '';
+        var batch = form.getAttribute('data-cert-batch');
+        var button = form.querySelector('button[type="submit"]');
+
+        function keepPage(event) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+
+        function showOverlay(countText, labelText) {
+            overlay.classList.remove('hidden');
+            countEl.textContent = countText;
+            labelEl.textContent = labelText || '';
+        }
+
+        function postJson(url, payload) {
+            return fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify(payload)
+            }).then(function (response) {
+                return response.json().catch(function () {
+                    return null;
+                }).then(function (data) {
+                    if (!response.ok || !data || data.ok === false) {
+                        var fallback = response.status === 504
+                            ? 'Este certificado passou do tempo de espera. Os anteriores foram gravados. Clique em gerar de novo para continuar.'
+                            : 'Não foi possível gerar os certificados. Os já gravados continuam na lista. Clique em gerar de novo para continuar.';
+                        throw new Error((data && data.message) || fallback);
+                    }
+                    return data;
+                });
+            });
+        }
+
+        function finish(updated, stopped, message) {
+            return postJson(overlay.getAttribute('data-notice-url'), {
+                batch: batch,
+                updated: updated,
+                stopped: stopped,
+                message: message || ''
+            }).then(function () {
+                window.removeEventListener('beforeunload', keepPage);
+                window.location.reload();
+            }).catch(function (error) {
+                window.removeEventListener('beforeunload', keepPage);
+                showOverlay(error.message, '');
+                if (button) {
+                    button.disabled = false;
+                }
+            });
+        }
+
+        if (button) {
+            button.disabled = true;
+        }
+        window.addEventListener('beforeunload', keepPage);
+        showOverlay('Preparando a lista…', '');
+
+        var updated = 0;
+
+        postJson(overlay.getAttribute('data-plan-url'), { batch: batch }).then(function (plan) {
+            var targets = plan.targets || [];
+            var index = 0;
+
+            function next() {
+                if (index >= targets.length) {
+                    return finish(updated, false, '');
+                }
+                var target = targets[index];
+                showOverlay('Gerando ' + (index + 1) + ' de ' + targets.length, target.label || '');
+                var payload = {
+                    batch: batch,
+                    kind: target.kind,
+                    id: target.id
+                };
+                if (target.activity_id) {
+                    payload.activity_id = target.activity_id;
+                }
+                return postJson(overlay.getAttribute('data-item-url'), payload).then(function (result) {
+                    if (result.updated) {
+                        updated += 1;
+                    }
+                    index += 1;
+                    return next();
+                });
+            }
+
+            return next();
+        }).catch(function (error) {
+            return finish(updated, true, error.message);
+        });
+    }
+
     document.querySelectorAll('form.cert-batch-swal-confirm').forEach(function (form) {
         function onConfirmSubmit(e) {
             e.preventDefault();
@@ -541,6 +655,10 @@ document.addEventListener('DOMContentLoaded', function () {
             var text = form.getAttribute('data-swal-text') || '';
 
             function submitForm() {
+                if (form.getAttribute('data-cert-batch')) {
+                    runCertificateBatch(form);
+                    return;
+                }
                 form.removeEventListener('submit', onConfirmSubmit);
                 form.submit();
             }
@@ -579,5 +697,16 @@ document.addEventListener('DOMContentLoaded', function () {
 <style>
     .swal2-confirm-rounded { border-radius: 0.75rem !important; padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
     .swal2-cancel-rounded { border-radius: 0.75rem !important; padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+    .cert-batch-loading {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+        background: rgba(15, 23, 42, 0.45);
+    }
+    .cert-batch-loading.hidden { display: none; }
 </style>
 @endpush

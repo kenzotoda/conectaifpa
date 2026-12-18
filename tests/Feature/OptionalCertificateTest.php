@@ -394,6 +394,37 @@ class OptionalCertificateTest extends TestCase
         @unlink($path);
     }
 
+    public function test_certificate_batch_plan_answers_json_when_presentations_are_blocked(): void
+    {
+        [$event, $coordinator] = $this->readyEvent();
+
+        $this->actingAs($coordinator)
+            ->postJson(route('events.certificates.generate.plan', $event), ['batch' => 'presentations'])
+            ->assertStatus(422)
+            ->assertJsonPath('ok', false)
+            ->assertJsonPath('message', 'Este evento não aceita submissão de trabalhos.');
+    }
+
+    public function test_certificate_batch_notice_appears_when_the_page_reloads(): void
+    {
+        [$event, $coordinator] = $this->readyEvent(['accepts_submissions' => true]);
+
+        $this->actingAs($coordinator)
+            ->postJson(route('events.certificates.generate.notice', $event), [
+                'batch' => 'presentations',
+                'updated' => 2,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($coordinator)
+            ->get(route('events.certificates.index', $event))
+            ->assertOk()
+            ->assertSee('Geração em lote (apresentação): 2 certificado(s)')
+            ->assertSee('cert-batch-loading', false)
+            ->assertSee('data-cert-batch="presentations"', false);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array{0: Event, 1: User}

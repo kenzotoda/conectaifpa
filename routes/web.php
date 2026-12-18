@@ -183,6 +183,9 @@ Route::middleware(['auth', 'managesEvent'])->group(function () {
     Route::post('/events/{event}/certificates/canvas', [EventCertificateController::class, 'updateCanvas'])->name('events.certificates.canvas');
     Route::post('/events/{event}/certificates/generate/participation', [EventCertificateController::class, 'generateParticipation'])->name('events.certificates.generate.participation');
     Route::post('/events/{event}/certificates/generate/presentations', [EventCertificateController::class, 'generatePresentations'])->name('events.certificates.generate.presentations');
+    Route::post('/events/{event}/certificates/generate/plan', [EventCertificateController::class, 'generateBatchPlan'])->name('events.certificates.generate.plan');
+    Route::post('/events/{event}/certificates/generate/item', [EventCertificateController::class, 'generateBatchItem'])->name('events.certificates.generate.item');
+    Route::post('/events/{event}/certificates/generate/notice', [EventCertificateController::class, 'generateBatchNotice'])->name('events.certificates.generate.notice');
     Route::post('/events/{event}/certificates/optional', [EventCertificateController::class, 'updateOptionalCertificates'])->name('events.certificates.optional');
     Route::post('/events/{event}/certificates/generate/reviewers', [EventCertificateController::class, 'generateReviewers'])->name('events.certificates.generate.reviewers');
     Route::post('/events/{event}/certificates/generate/guests', [EventCertificateController::class, 'generateGuests'])->name('events.certificates.generate.guests');

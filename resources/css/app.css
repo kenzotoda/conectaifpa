@@ -397,10 +397,16 @@
     padding-top: 0;
 }
 
-#worksTable {
+#worksTable,
+#issuedCertificatesTable {
     width: 100% !important;
     min-width: 0 !important;
     margin: 0 !important;
+}
+
+#issuedCertificatesTable th,
+#issuedCertificatesTable td {
+    vertical-align: middle;
 }
 
 #worksTable th,

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1040" width="1440" height="1040" role="img">
+  <title>Modelo conceitual do ConectaIFPA</title>
+  <rect width="100%" height="100%" fill="#fbfcfb"/>
+  <style>
+    text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  </style>
+  <text x="720" y="44" text-anchor="middle" font-size="15" fill="#5c6a78">Ligações desenhadas só entre caixas vizinhas. O quadro seguinte traz o restante, com a cardinalidade de cada uma.</text>
+<rect x="36" y="78" width="310" height="126" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="36" y="78" width="310" height="32" rx="8" fill="#1b4f38"/>
+<rect x="36" y="98" width="310" height="12" fill="#1b4f38"/>
+<text x="191.0" y="99" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Usuário</text>
+<text x="50" y="130" font-size="13" fill="#1c2430">papel, nome e e-mail</text>
+<text x="50" y="148" font-size="13" fill="#1c2430">perfil e vínculo com o IFPA</text>
+<text x="50" y="166" font-size="13" fill="#1c2430">cria eventos 1:N</text>
+<text x="50" y="184" font-size="13" fill="#1c2430">inscrição e organização N:N</text>
+<rect x="410" y="78" width="320" height="126" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="410" y="78" width="320" height="32" rx="8" fill="#1b4f38"/>
+<rect x="410" y="98" width="320" height="12" fill="#1b4f38"/>
+<text x="570.0" y="99" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Evento</text>
+<text x="424" y="130" font-size="13" fill="#1c2430">calendário e prazos</text>
+<text x="424" y="148" font-size="13" fill="#1c2430">vagas por público</text>
+<text x="424" y="166" font-size="13" fill="#1c2430">aceita submissões</text>
+<text x="424" y="184" font-size="13" fill="#1c2430">finalized_at</text>
+<rect x="794" y="78" width="280" height="86" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="794" y="78" width="280" height="32" rx="8" fill="#1b4f38"/>
+<rect x="794" y="98" width="280" height="12" fill="#1b4f38"/>
+<text x="934.0" y="99" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Atividade</text>
+<text x="808" y="130" font-size="13" fill="#1c2430">tipo e carga horária</text>
+<text x="808" y="148" font-size="13" fill="#1c2430">pode ter atividade pai</text>
+<rect x="1138" y="78" width="266" height="86" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="1138" y="78" width="266" height="32" rx="8" fill="#1b4f38"/>
+<rect x="1138" y="98" width="266" height="12" fill="#1b4f38"/>
+<text x="1271.0" y="99" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Convidado</text>
+<text x="1152" y="130" font-size="13" fill="#1c2430">nome e função</text>
+<text x="1152" y="148" font-size="13" fill="#1c2430">conta, se houver</text>
+<rect x="36" y="430" width="310" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="36" y="430" width="310" height="32" rx="8" fill="#1b4f38"/>
+<rect x="36" y="450" width="310" height="12" fill="#1b4f38"/>
+<text x="191.0" y="451" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Designação</text>
+<text x="50" y="482" font-size="13" fill="#1c2430">avaliador (usuário)</text>
+<text x="50" y="500" font-size="13" fill="#1c2430">status da designação</text>
+<text x="50" y="518" font-size="13" fill="#1c2430">quem designou</text>
+<rect x="410" y="430" width="320" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="410" y="430" width="320" height="32" rx="8" fill="#1b4f38"/>
+<rect x="410" y="450" width="320" height="12" fill="#1b4f38"/>
+<text x="570.0" y="451" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Trabalho</text>
+<text x="424" y="482" font-size="13" fill="#1c2430">quem submeteu</text>
+<text x="424" y="500" font-size="13" fill="#1c2430">tipo, status, nota final</text>
+<text x="424" y="518" font-size="13" fill="#1c2430">arquivo e versão final</text>
+<rect x="794" y="430" width="280" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="794" y="430" width="280" height="32" rx="8" fill="#1b4f38"/>
+<rect x="794" y="450" width="280" height="12" fill="#1b4f38"/>
+<text x="934.0" y="451" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Parecer</text>
+<text x="808" y="482" font-size="13" fill="#1c2430">nota de 0 a 10</text>
+<text x="808" y="500" font-size="13" fill="#1c2430">recomendação</text>
+<text x="808" y="518" font-size="13" fill="#1c2430">um avaliador por parecer</text>
+<rect x="1138" y="430" width="266" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="1138" y="430" width="266" height="32" rx="8" fill="#1b4f38"/>
+<rect x="1138" y="450" width="266" height="12" fill="#1b4f38"/>
+<text x="1271.0" y="451" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Apresentação</text>
+<text x="1152" y="482" font-size="13" fill="#1c2430">no máximo uma por trabalho</text>
+<text x="1152" y="500" font-size="13" fill="#1c2430">horário, local, sessão</text>
+<text x="1152" y="518" font-size="13" fill="#1c2430">apresentado ou ausente</text>
+<rect x="410" y="760" width="320" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="410" y="760" width="320" height="32" rx="8" fill="#1b4f38"/>
+<rect x="410" y="780" width="320" height="12" fill="#1b4f38"/>
+<text x="570.0" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Autor</text>
+<text x="424" y="812" font-size="13" fill="#1c2430">nome, e-mail e ordem</text>
+<text x="424" y="830" font-size="13" fill="#1c2430">1:N a partir do trabalho</text>
+<text x="424" y="848" font-size="13" fill="#1c2430">conta opcional</text>
+<rect x="36" y="760" width="310" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="36" y="760" width="310" height="32" rx="8" fill="#1b4f38"/>
+<rect x="36" y="780" width="310" height="12" fill="#1b4f38"/>
+<text x="191.0" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Certificado</text>
+<text x="50" y="812" font-size="13" fill="#1c2430">tipo e código único</text>
+<text x="50" y="830" font-size="13" fill="#1c2430">hash e PDF</text>
+<text x="50" y="848" font-size="13" fill="#1c2430">1:N a partir do evento</text>
+<rect x="794" y="760" width="280" height="86" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="794" y="760" width="280" height="32" rx="8" fill="#1b4f38"/>
+<rect x="794" y="780" width="280" height="12" fill="#1b4f38"/>
+<text x="934.0" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Presenças</text>
+<text x="808" y="812" font-size="13" fill="#1c2430">evento: uma por pessoa</text>
+<text x="808" y="830" font-size="13" fill="#1c2430">atividade: uma por pessoa</text>
+<rect x="1138" y="760" width="266" height="106" rx="8" fill="#ffffff" stroke="#1b4f38" stroke-width="1.5"/>
+<rect x="1138" y="760" width="266" height="32" rx="8" fill="#1b4f38"/>
+<rect x="1138" y="780" width="266" height="12" fill="#1b4f38"/>
+<text x="1271.0" y="781" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Também do evento</text>
+<text x="1152" y="812" font-size="13" fill="#1c2430">documentos, novidades</text>
+<text x="1152" y="830" font-size="13" fill="#1c2430">patrocinadores, sessões</text>
+<text x="1152" y="848" font-size="13" fill="#1c2430">assinaturas, pesquisa</text>
+<line x1="346" y1="160" x2="410" y2="160" stroke="#8b98a6" stroke-width="1.7"/><text x="348" y="152" font-size="13" fill="#5c6a78">1 : N</text>
+<line x1="730" y1="150" x2="794" y2="150" stroke="#8b98a6" stroke-width="1.7"/><text x="742" y="142" font-size="13" fill="#5c6a78">1 : N</text>
+<line x1="1074" y1="140" x2="1138" y2="140" stroke="#8b98a6" stroke-width="1.7"/><text x="1084" y="132" font-size="13" fill="#5c6a78">N : N</text>
+<line x1="570.0" y1="204" x2="570.0" y2="430" stroke="#8b98a6" stroke-width="1.7"/><text x="582.0" y="390" font-size="13" fill="#5c6a78">1 : N</text>
+<line x1="191.0" y1="204" x2="191.0" y2="430" stroke="#8b98a6" stroke-width="1.7"/><text x="203.0" y="390" font-size="13" fill="#5c6a78">1 : N</text>
+<line x1="346" y1="500" x2="410" y2="500" stroke="#8b98a6" stroke-width="1.7"/><text x="352" y="492" font-size="13" fill="#5c6a78">N : 1</text>
+<line x1="730" y1="500" x2="794" y2="500" stroke="#8b98a6" stroke-width="1.7"/><text x="742" y="492" font-size="13" fill="#5c6a78">1 : N</text>
+<line x1="570.0" y1="536" x2="570.0" y2="760" stroke="#8b98a6" stroke-width="1.7"/><text x="582.0" y="710" font-size="13" fill="#5c6a78">1 : N</text>
+<path d="M730 536 V612 H1271 V536" fill="none" stroke="#8b98a6" stroke-width="1.5" stroke-dasharray="5 4"/><text x="900" y="604" font-size="13" fill="#5c6a78">apresentação 1 : 0..1</text>
+</svg>

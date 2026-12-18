@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1520 1280" width="1520" height="1280" role="img">
+  <title>Casos de uso do ConectaIFPA</title>
+  <rect width="100%" height="100%" fill="#fbfcfb"/>
+  <style>
+    text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  </style>
+  <rect x="190" y="16" width="1100" height="520" rx="12" fill="#e8f3ed" stroke="#c9ddd2"/>
+<text x="210" y="44" font-size="16" font-weight="700" fill="#1b4f38">Divulgação e inscrição</text>
+<rect x="190" y="548" width="1100" height="400" rx="12" fill="#e8f3ed" stroke="#c9ddd2"/>
+<text x="210" y="576" font-size="16" font-weight="700" fill="#1b4f38">Gestão científica</text>
+<rect x="190" y="964" width="1100" height="250" rx="12" fill="#e8f3ed" stroke="#c9ddd2"/>
+<text x="210" y="992" font-size="16" font-weight="700" fill="#1b4f38">Certificação e encerramento</text>
+<line x1="176" y1="250" x2="368" y2="80" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="250" x2="368" y2="150" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="250" x2="368" y2="220" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="250" x2="368" y2="290" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="250" x2="368" y2="360" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="430" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="500" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="640" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="720" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="800" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="250" x2="368" y2="1030" stroke="#1f4e68" stroke-width="1.35" opacity="0.85"/>
+<line x1="176" y1="690" x2="368" y2="1120" stroke="#1b4f38" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="140" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="250" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="620" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="760" x2="1152" y2="700" stroke="#8a4e16" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="760" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="830" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="900" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="1030" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="1100" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<line x1="1336" y1="250" x2="1152" y2="1170" stroke="#243028" stroke-width="1.35" opacity="0.85"/>
+<ellipse cx="500" cy="80" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="81" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Consultar a vitrine</text>
+<ellipse cx="500" cy="150" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="151" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Abrir o evento</text>
+<ellipse cx="500" cy="220" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="221" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Consultar os anais</text>
+<ellipse cx="500" cy="290" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="291" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Cadastrar-se</text>
+<ellipse cx="500" cy="360" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="361" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Recuperar a senha</text>
+<ellipse cx="500" cy="430" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="431" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Inscrever-se</text>
+<ellipse cx="500" cy="500" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="501" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Cancelar inscrição</text>
+<ellipse cx="500" cy="640" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="641" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Submeter trabalho</text>
+<ellipse cx="500" cy="720" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="721" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Enviar correção</text>
+<ellipse cx="500" cy="800" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="801" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Acompanhar o trabalho</text>
+<ellipse cx="500" cy="1030" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="1031" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Validar certificado</text>
+<ellipse cx="500" cy="1120" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="500" y="1121" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Baixar o certificado</text>
+<ellipse cx="1020" cy="140" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="141" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Publicar o evento</text>
+<ellipse cx="1020" cy="250" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="251" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Gerir inscritos</text>
+<ellipse cx="1020" cy="620" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="621" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Designar avaliadores</text>
+<ellipse cx="1020" cy="700" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="701" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Emitir parecer</text>
+<ellipse cx="1020" cy="760" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="761" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Registrar a decisão</text>
+<ellipse cx="1020" cy="830" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="831" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Agendar apresentação</text>
+<ellipse cx="1020" cy="900" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="901" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Publicar os anais</text>
+<ellipse cx="1020" cy="1030" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="1031" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Registrar presença</text>
+<ellipse cx="1020" cy="1100" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="1101" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Finalizar o evento</text>
+<ellipse cx="1020" cy="1170" rx="132" ry="32" fill="#ffffff" stroke="#1b4f38" stroke-width="1.6"/><text x="1020" y="1171" text-anchor="middle" dominant-baseline="middle" font-size="16" fill="#1c2430">Emitir certificados</text>
+
+    <g fill="none" stroke="#1f4e68" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="128" cy="160" r="16"/>
+      <path d="M128 176 v30 M110 192 h36 M128 206 l-16 26 M128 206 l16 26"/>
+    </g>
+    <text x="128" y="252" text-anchor="middle" font-size="16" font-weight="650" fill="#1f4e68">Visitante</text>
+    
+
+    <g fill="none" stroke="#1b4f38" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="128" cy="600" r="16"/>
+      <path d="M128 616 v30 M110 632 h36 M128 646 l-16 26 M128 646 l16 26"/>
+    </g>
+    <text x="128" y="692" text-anchor="middle" font-size="16" font-weight="650" fill="#1b4f38">Participante</text>
+    
+
+    <g fill="none" stroke="#243028" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="1388" cy="160" r="16"/>
+      <path d="M1388 176 v30 M1370 192 h36 M1388 206 l-16 26 M1388 206 l16 26"/>
+    </g>
+    <text x="1388" y="252" text-anchor="middle" font-size="16" font-weight="650" fill="#243028">Coordenador</text>
+    
+
+    <g fill="none" stroke="#8a4e16" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="1388" cy="680" r="16"/>
+      <path d="M1388 696 v30 M1370 712 h36 M1388 726 l-16 26 M1388 726 l16 26"/>
+    </g>
+    <text x="1388" y="772" text-anchor="middle" font-size="16" font-weight="650" fill="#8a4e16">Avaliador</text>
+    
+<line x1="128" y1="584" x2="128" y2="248" stroke="#1c2430" stroke-width="1.5"/>
+<polygon points="128,240 119,260 137,260" fill="#fbfcfb" stroke="#1c2430" stroke-width="1.5"/>
+<text x="146" y="430" font-size="13" fill="#5c6a78">generaliza</text>
+<text x="760" y="1256" text-anchor="middle" font-size="15" fill="#5c6a78">A cor liga o caso ao ator principal. Participante também faz o que o visitante faz. Avaliador é a designação no trabalho, não um cadastro à parte.</text>
+</svg>

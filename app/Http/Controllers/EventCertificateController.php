@@ -434,11 +434,11 @@ class EventCertificateController extends Controller
             return $this->redirectWhenBatchBlocked($event, $msg);
         }
 
-        $count = $this->certificateIssuer->batchParticipation($event);
-
-        return back()->with('msg', $count > 0
-            ? "Geração em lote (participação): {$count} certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão."
-            : 'Geração em lote (participação): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda.');
+        return $this->finishCertificateBatch(
+            fn () => $this->certificateIssuer->batchParticipation($event),
+            'Geração em lote (participação): %d certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão.',
+            'Geração em lote (participação): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda.'
+        );
     }
 
     public function generateActivity(Event $event, Activity $activity)
@@ -459,11 +459,11 @@ class EventCertificateController extends Controller
             return $this->redirectWhenBatchBlocked($event, $msg);
         }
 
-        $count = $this->certificateIssuer->batchActivitiesForEvent($event);
-
-        return back()->with('msg', $count > 0
-            ? "Geração em lote (atividades): {$count} certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão."
-            : 'Geração em lote (atividades): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda, e só sai para quem teve a presença marcada.');
+        return $this->finishCertificateBatch(
+            fn () => $this->certificateIssuer->batchActivitiesForEvent($event),
+            'Geração em lote (atividades): %d certificado(s) emitido(s) ou atualizado(s). O e-mail sai só na primeira emissão.',
+            'Geração em lote (atividades): nenhum PDF novo. O certificado já existente só é regravado quando o texto muda, e só sai para quem teve a presença marcada.'
+        );
     }
 
     public function generatePresentations(Event $event)
@@ -478,12 +478,12 @@ class EventCertificateController extends Controller
             return $this->redirectWhenBatchBlocked($event, $msg);
         }
 
-        $count = $this->certificateIssuer->batchPresentations($event)
-            + $this->certificateIssuer->batchCoauthors($event);
-
-        return back()->with('msg', $count > 0
-            ? "Geração em lote (apresentação): {$count} certificado(s) emitido(s) ou PDF atualizado(s), incluindo os coautores com o mesmo texto."
-            : 'Geração em lote (apresentação): nada a emitir ou atualizar. Verifique trabalhos «Apresentado», dados salvos na lista ou se o conteúdo já coincide com o certificado emitido.');
+        return $this->finishCertificateBatch(
+            fn () => $this->certificateIssuer->batchPresentations($event)
+                + $this->certificateIssuer->batchCoauthors($event),
+            'Geração em lote (apresentação): %d certificado(s) emitido(s) ou PDF atualizado(s), incluindo os coautores com o mesmo texto.',
+            'Geração em lote (apresentação): nada a emitir ou atualizar. Verifique trabalhos «Apresentado», dados salvos na lista ou se o conteúdo já coincide com o certificado emitido.'
+        );
     }
 
     public function updateOptionalCertificates(Request $request, Event $event)
@@ -639,27 +639,31 @@ class EventCertificateController extends Controller
             ]);
         }
 
-        $count = 0;
-        foreach ($users as $user) {
-            $issued = match ($tipo) {
-                Certificate::TYPE_PARTICIPATION => $this->certificateIssuer->issueParticipation($user, $event, true),
-                Certificate::TYPE_ACTIVITY => $this->certificateIssuer->issueActivity($user, $activity, $event, true),
-                Certificate::TYPE_REVIEWER => $this->certificateIssuer->issueReviewer($user, $event, true),
-                Certificate::TYPE_GUEST => $this->certificateIssuer->issueManualGuest($user, $event, (string) $data['guest_role']),
-                Certificate::TYPE_ORGANIZATION => $this->certificateIssuer->issueOrganizer($user, $event, true),
-                default => false,
-            };
-
-            if ($issued) {
-                $count++;
-            }
-        }
-
         $label = $this->manualCertificateTypes()[$tipo];
 
-        return back()->with('msg', $count > 0
-            ? "Geração manual ({$label}): {$count} certificado(s). O e-mail foi enviado para as contas informadas."
-            : "Geração manual ({$label}): nenhum certificado foi emitido.");
+        return $this->finishCertificateBatch(
+            function () use ($users, $tipo, $event, $activity, $data) {
+                $count = 0;
+                foreach ($users as $user) {
+                    $issued = match ($tipo) {
+                        Certificate::TYPE_PARTICIPATION => $this->certificateIssuer->issueParticipation($user, $event, true),
+                        Certificate::TYPE_ACTIVITY => $this->certificateIssuer->issueActivity($user, $activity, $event, true),
+                        Certificate::TYPE_REVIEWER => $this->certificateIssuer->issueReviewer($user, $event, true),
+                        Certificate::TYPE_GUEST => $this->certificateIssuer->issueManualGuest($user, $event, (string) $data['guest_role']),
+                        Certificate::TYPE_ORGANIZATION => $this->certificateIssuer->issueOrganizer($user, $event, true),
+                        default => false,
+                    };
+
+                    if ($issued) {
+                        $count++;
+                    }
+                }
+
+                return $count;
+            },
+            "Geração manual ({$label}): %d certificado(s). O e-mail foi enviado para as contas informadas.",
+            "Geração manual ({$label}): nenhum certificado foi emitido."
+        );
     }
 
     public function issuedList(Event $event)
@@ -670,7 +674,7 @@ class EventCertificateController extends Controller
             ->where('event_id', $event->id)
             ->with(['user', 'eventGuest', 'workAuthor', 'work'])
             ->orderByDesc('data_emissao')
-            ->paginate(40);
+            ->get();
 
         return view('events.certificates.issued', compact('event', 'certificates'));
     }
@@ -776,11 +780,42 @@ class EventCertificateController extends Controller
             return $this->redirectWhenBatchBlocked($event, $msg);
         }
 
-        $count = $batch();
+        return $this->finishCertificateBatch(
+            $batch,
+            "Geração ({$label}): %d certificado(s) emitido(s) ou PDF atualizado(s).",
+            "Geração ({$label}): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis."
+        );
+    }
 
-        return back()->with('msg', $count > 0
-            ? "Geração ({$label}): {$count} certificado(s) emitido(s) ou PDF atualizado(s)."
-            : "Geração ({$label}): nenhum certificado novo. Quem já tem o PDF atual fica como está; confira a lista de elegíveis.");
+    /**
+     * @param  callable(): int  $batch
+     */
+    private function finishCertificateBatch(callable $batch, string $success, string $empty)
+    {
+        try {
+            $count = (int) $batch();
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return back()->with('msg', $this->certificateBatchError($exception));
+        }
+
+        return back()->with('msg', $count > 0 ? sprintf($success, $count) : $empty);
+    }
+
+    private function certificateBatchError(\Throwable $exception): string
+    {
+        $message = $exception->getMessage();
+
+        if (str_contains($message, 'não tem modelo de certificado')) {
+            return 'O modelo do certificado não foi encontrado no armazenamento. Envie o arquivo de novo na seção do modelo.';
+        }
+
+        if (str_contains($message, 'Falha ao enviar objeto ao Supabase')) {
+            return 'O PDF foi montado, mas não foi possível gravá-lo no armazenamento. Confira o bucket certificates e tente de novo.';
+        }
+
+        return 'Não foi possível gerar os certificados. Tente de novo.';
     }
 
     private function participationBatchReadyMessage(Event $event): ?string

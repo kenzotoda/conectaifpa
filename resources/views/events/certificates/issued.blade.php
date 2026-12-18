@@ -8,8 +8,8 @@
     <p class="text-sm m-0"><a href="{{ route('events.certificates.index', $event) }}" class="dash-link no-underline">← Voltar</a></p>
     <h1 class="dash-title text-2xl font-bold m-0">Certificados emitidos</h1>
 
-    <div class="dash-card dash-table overflow-x-auto rounded-2xl">
-        <table class="min-w-full text-sm">
+    <div class="dash-card dash-table works-datatable rounded-2xl">
+        <table id="issuedCertificatesTable" class="w-full text-sm text-left">
             <thead class="text-left">
                 <tr>
                     <th class="px-4 py-3 font-medium">Data</th>
@@ -20,9 +20,9 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($certificates as $c)
+                @foreach($certificates as $c)
                     <tr class="border-t border-slate-100">
-                        <td class="px-4 py-2 whitespace-nowrap">{{ $c->data_emissao->format('d/m/Y H:i') }}</td>
+                        <td class="px-4 py-2 whitespace-nowrap" data-order="{{ $c->data_emissao?->timestamp ?? 0 }}">{{ $c->data_emissao?->format('d/m/Y H:i') }}</td>
                         <td class="px-4 py-2">
                             {{ $c->recipientDisplayName() }}
                             @if(! $c->user_id)
@@ -40,14 +40,10 @@
                             <a href="{{ route('certificates.download', $c) }}" class="dash-link font-medium no-underline">Baixar</a>
                         </td>
                     </tr>
-                @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">Nenhum certificado emitido ainda.</td></tr>
-                @endforelse
+                @endforeach
             </tbody>
         </table>
     </div>
-
-    <div class="flex justify-center">{{ $certificates->links() }}</div>
 </div>
 </div>
 @endsection

@@ -220,3 +220,23 @@ document.addEventListener('DOMContentLoaded', function () {
         language: dataTableLanguage
     })
 })
+
+document.addEventListener('DOMContentLoaded', function () {
+    const issuedTable = document.getElementById('issuedCertificatesTable')
+    if (!issuedTable) return
+
+    new DataTable(issuedTable, {
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        order: [[0, 'desc']],
+        autoWidth: false,
+        columnDefs: [
+            { orderable: false, searchable: false, targets: -1 }
+        ],
+        language: {
+            ...dataTableLanguage,
+            emptyTable: 'Nenhum certificado emitido ainda.',
+            zeroRecords: 'Nenhum certificado correspondente encontrado'
+        }
+    })
+})

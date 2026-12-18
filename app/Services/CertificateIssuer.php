@@ -14,12 +14,16 @@ use App\Models\WorkAuthor;
 use App\Models\WorkPresentation;
 use App\Notifications\CertificateAvailable;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Dompdf\Image\Cache as DompdfImageCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CertificateIssuer
 {
+    /** @var array<int, string|null> */
+    private array $templateDataUris = [];
+
     public function __construct(
         private SupabaseObjectClient $objects,
         private CertificateTemplateStore $templates,
@@ -999,7 +1003,9 @@ class CertificateIssuer
      */
     private function writePdf(Event $event, string $tipo, array $viewData, string $relativePath): void
     {
-        $template = $this->templates->dataUri($event);
+        $this->preparePdfRuntime();
+
+        $template = $this->templateDataUri($event);
         if ($template === null) {
             throw new \RuntimeException('O evento não tem modelo de certificado.');
         }
@@ -1015,7 +1021,13 @@ class CertificateIssuer
         $pdf->setPaper('a4', 'landscape');
         $pdf->setOption('enable_font_subsetting', true);
 
-        $binary = $pdf->output();
+        try {
+            $binary = $pdf->output();
+        } finally {
+            unset($pdf, $viewData);
+            DompdfImageCache::clear();
+            gc_collect_cycles();
+        }
 
         if ($this->objects->isConfigured()) {
             $bucket = (string) config('services.supabase.bucket_certificates');
@@ -1026,5 +1038,25 @@ class CertificateIssuer
 
         Storage::disk('public')->makeDirectory(dirname($relativePath));
         Storage::disk('public')->put($relativePath, $binary);
+    }
+
+    /**
+     * O lote de participação gera um PDF por inscrito no mesmo request.
+     * O modelo é uma imagem de página inteira; sem este teto o PHP estoura a memória da instância.
+     */
+    private function preparePdfRuntime(): void
+    {
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(120);
+    }
+
+    private function templateDataUri(Event $event): ?string
+    {
+        $eventId = (int) $event->id;
+        if (! array_key_exists($eventId, $this->templateDataUris)) {
+            $this->templateDataUris[$eventId] = $this->templates->dataUri($event);
+        }
+
+        return $this->templateDataUris[$eventId];
     }
 }

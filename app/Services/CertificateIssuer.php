@@ -131,6 +131,7 @@ class CertificateIssuer
 
         if ($existing && (string) ($existing->conteudo_hash ?? '') === $contentFingerprint) {
             if ($manual) {
+                $this->markIssuedManually($existing);
                 $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_PARTICIPATION, null, null);
             }
 
@@ -168,6 +169,9 @@ class CertificateIssuer
             $existing->arquivo_pdf = $relativePath;
             $existing->codigo_validacao = $code;
             $existing->conteudo_hash = $contentFingerprint;
+            if ($manual) {
+                $existing->emitido_manualmente = true;
+            }
             $existing->save();
 
             if ($manual) {
@@ -187,6 +191,7 @@ class CertificateIssuer
             'codigo_validacao' => $code,
             'conteudo_hash' => $contentFingerprint,
             'data_emissao' => now(),
+            'emitido_manualmente' => $manual,
         ]);
 
         $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_PARTICIPATION, null, null);
@@ -250,6 +255,7 @@ class CertificateIssuer
 
         if ($existing && (string) ($existing->conteudo_hash ?? '') === $contentFingerprint) {
             if ($manual) {
+                $this->markIssuedManually($existing);
                 $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_ACTIVITY, $activity->id, null);
             }
 
@@ -289,6 +295,9 @@ class CertificateIssuer
             $existing->arquivo_pdf = $relativePath;
             $existing->codigo_validacao = $code;
             $existing->conteudo_hash = $contentFingerprint;
+            if ($manual) {
+                $existing->emitido_manualmente = true;
+            }
             $existing->save();
 
             if ($manual) {
@@ -308,6 +317,7 @@ class CertificateIssuer
             'codigo_validacao' => $code,
             'conteudo_hash' => $contentFingerprint,
             'data_emissao' => now(),
+            'emitido_manualmente' => $manual,
         ]);
 
         $this->notifyCertificateAvailable($user, $event, Certificate::TYPE_ACTIVITY, $activity->id, null);
@@ -854,7 +864,7 @@ class CertificateIssuer
         return $this->issueNamedGuest($guest, $event, Certificate::TYPE_GUEST);
     }
 
-    public function issueReviewer(User $user, Event $event, bool $resendMail = false): bool
+    public function issueReviewer(User $user, Event $event, bool $manual = false): bool
     {
         $hours = $this->optionalEventHours($event, Certificate::TYPE_REVIEWER);
         $body = 'Certificamos que <strong>'.e($user->name).'</strong> atuou como <strong>avaliador</strong> dos trabalhos submetidos ao evento <strong>'.e($event->title).'</strong>'
@@ -878,11 +888,12 @@ class CertificateIssuer
             $hours,
             null,
             null,
-            $resendMail
+            $manual,
+            $manual
         );
     }
 
-    public function issueOrganizer(User $user, Event $event, bool $resendMail = false): bool
+    public function issueOrganizer(User $user, Event $event, bool $manual = false): bool
     {
         $hours = $this->optionalEventHours($event, Certificate::TYPE_ORGANIZATION);
         $role = $user->isCoordinator() ? 'Coordenador' : 'Organizador';
@@ -907,7 +918,8 @@ class CertificateIssuer
             $hours,
             null,
             null,
-            $resendMail
+            $manual,
+            $manual
         );
     }
 
@@ -982,6 +994,7 @@ class CertificateIssuer
             $hours,
             null,
             null,
+            true,
             true
         );
     }
@@ -1036,7 +1049,8 @@ class CertificateIssuer
         ?string $hours,
         ?string $workTitle,
         ?string $bodyName = null,
-        bool $resendMail = false
+        bool $resendMail = false,
+        bool $manual = false
     ): bool {
         $query = Certificate::query()
             ->where('event_id', $event->id)
@@ -1055,6 +1069,10 @@ class CertificateIssuer
         $fingerprint = $this->optionalFingerprint($event, $tipo, $recipientName, $recipientRole, $hours, $workTitle, $notifyUser, $bodyName, $workType);
 
         if ($existing && $existing->conteudo_hash === $fingerprint) {
+            if ($manual) {
+                $this->markIssuedManually($existing);
+            }
+
             if ($resendMail && $notifyUser) {
                 $this->notifyCertificateAvailable($notifyUser, $event, $tipo, null, $attributes['work_id'] ?? null);
             }
@@ -1088,6 +1106,7 @@ class CertificateIssuer
             'codigo_validacao' => $code,
             'conteudo_hash' => $fingerprint,
             'data_emissao' => now(),
+            'emitido_manualmente' => $manual || (bool) ($existing?->emitido_manualmente),
         ]);
 
         if ($existing) {
@@ -1214,6 +1233,16 @@ class CertificateIssuer
         $mainId = $this->mainPresenterUserId($work);
 
         return $mainId !== null && (int) $user->id === $mainId;
+    }
+
+    private function markIssuedManually(Certificate $certificate): void
+    {
+        if ($certificate->emitido_manualmente) {
+            return;
+        }
+
+        $certificate->emitido_manualmente = true;
+        $certificate->save();
     }
 
     private function notifyCertificateAvailable(User $user, Event $event, string $tipo, ?int $activityId, ?int $workId): void

@@ -37,10 +37,12 @@ class Certificate extends Model
         'codigo_validacao',
         'conteudo_hash',
         'data_emissao',
+        'emitido_manualmente',
     ];
 
     protected $casts = [
         'data_emissao' => 'datetime',
+        'emitido_manualmente' => 'boolean',
     ];
 
     public function user(): BelongsTo
@@ -81,6 +83,11 @@ class Certificate extends Model
         }
 
         return $this->user?->name ?? 'Não identificado';
+    }
+
+    public function issuanceLabel(): string
+    {
+        return $this->emitido_manualmente ? 'Manual' : 'Lote';
     }
 
     /**

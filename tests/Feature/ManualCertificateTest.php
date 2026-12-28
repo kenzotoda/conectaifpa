@@ -70,6 +70,15 @@ class ManualCertificateTest extends TestCase
         $this->assertTrue(
             Certificate::query()->where('user_id', $other->id)->where('tipo', Certificate::TYPE_PARTICIPATION)->exists()
         );
+        $this->assertTrue(
+            Certificate::query()->where('user_id', $person->id)->where('tipo', Certificate::TYPE_PARTICIPATION)->value('emitido_manualmente')
+        );
+        $this->actingAs($coordinator)
+            ->get(route('events.certificates.issued', $event))
+            ->assertOk()
+            ->assertSee('Emissão')
+            ->assertSee('Manual')
+            ->assertSee('Ana Presencial');
         $this->assertSame(0, $event->users()->count());
         $this->assertSame(0, EventPresence::query()->where('event_id', $event->id)->count());
         $this->assertSame(0, app(CertificateIssuer::class)->batchParticipation($event->fresh()));
@@ -146,6 +155,7 @@ class ManualCertificateTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame(4, Certificate::query()->where('user_id', $person->id)->count());
+        $this->assertSame(4, Certificate::query()->where('user_id', $person->id)->where('emitido_manualmente', true)->count());
         $guest = Certificate::query()->where('user_id', $person->id)->where('tipo', Certificate::TYPE_GUEST)->first();
         $this->assertNotNull($guest);
         $this->assertSame('Palestrante', $guest->recipient_role);

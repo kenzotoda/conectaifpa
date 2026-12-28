@@ -407,6 +407,43 @@
 #issuedCertificatesTable th,
 #issuedCertificatesTable td {
     vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+
+.issued-datatable {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.issued-code {
+    display: inline-block;
+    max-width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+    #issuedCertificatesTable {
+        table-layout: fixed;
+    }
+
+    #issuedCertificatesTable .issued-col-date { width: 12%; }
+    #issuedCertificatesTable .issued-col-person { width: 24%; }
+    #issuedCertificatesTable .issued-col-type { width: 22%; }
+    #issuedCertificatesTable .issued-col-origin { width: 12%; }
+    #issuedCertificatesTable .issued-col-code { width: 18%; }
+    #issuedCertificatesTable .issued-col-pdf { width: 12%; }
+
+    #issuedCertificatesTable tbody tr {
+        transition: background-color 0.15s ease;
+    }
+
+    #issuedCertificatesTable tbody tr:hover {
+        background-color: #f8fafc;
+    }
 }
 
 #worksTable th,
@@ -484,12 +521,17 @@
     #worksTable,
     #worksTable tbody,
     #worksTable tr,
-    #worksTable td {
+    #worksTable td,
+    #issuedCertificatesTable,
+    #issuedCertificatesTable tbody,
+    #issuedCertificatesTable tr,
+    #issuedCertificatesTable td {
         display: block;
         width: 100% !important;
     }
 
-    #worksTable thead {
+    #worksTable thead,
+    #issuedCertificatesTable thead {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -498,7 +540,8 @@
         white-space: nowrap;
     }
 
-    #worksTable tbody tr {
+    #worksTable tbody tr,
+    #issuedCertificatesTable tbody tr {
         margin: 0 0 0.75rem;
         border: 1px solid var(--dash-border);
         border-radius: 0.85rem;
@@ -506,11 +549,13 @@
         overflow: hidden;
     }
 
-    #worksTable tbody tr:last-child {
+    #worksTable tbody tr:last-child,
+    #issuedCertificatesTable tbody tr:last-child {
         margin-bottom: 0;
     }
 
-    #worksTable tbody td {
+    #worksTable tbody td,
+    #issuedCertificatesTable tbody td {
         display: block;
         padding: 0.65rem 0.85rem;
         text-align: right !important;
@@ -518,11 +563,13 @@
         white-space: normal;
     }
 
-    #worksTable tbody td:last-child {
+    #worksTable tbody td:last-child,
+    #issuedCertificatesTable tbody td:last-child {
         border-bottom: 0;
     }
 
-    #worksTable tbody td[data-label]::before {
+    #worksTable tbody td[data-label]::before,
+    #issuedCertificatesTable tbody td[data-label]::before {
         content: attr(data-label);
         float: left;
         width: 7.25rem;
@@ -534,19 +581,35 @@
         color: var(--dash-muted);
     }
 
-    #worksTable tbody td[data-label]::after {
+    #worksTable tbody td[data-label]::after,
+    #issuedCertificatesTable tbody td[data-label]::after {
         content: "";
         display: block;
         clear: both;
     }
 
-    #worksTable tbody td.dt-empty {
+    #worksTable tbody td.dt-empty,
+    #issuedCertificatesTable tbody td.dt-empty {
         display: block;
         text-align: center;
     }
 
-    #worksTable tbody td.dt-empty::before {
+    #worksTable tbody td.dt-empty::before,
+    #issuedCertificatesTable tbody td.dt-empty::before {
         content: none;
+    }
+
+    #issuedCertificatesTable tbody td[data-label="PDF"] {
+        text-align: left !important;
+    }
+
+    #issuedCertificatesTable tbody td[data-label="PDF"]::before {
+        display: none;
+    }
+
+    #issuedCertificatesTable tbody td[data-label="PDF"] a {
+        width: 100%;
+        justify-content: center;
     }
 }
 
@@ -1470,6 +1533,18 @@ html.a11y-high-contrast .dash-table thead th {
   background-color: #ffffff !important;
   color: #000000 !important;
   border-color: #000000 !important;
+}
+
+html.a11y-high-contrast #issuedCertificatesTable tbody tr,
+html.a11y-high-contrast #worksTable tbody tr {
+  border-color: #000000 !important;
+  background-color: #ffffff !important;
+}
+
+html.a11y-high-contrast #issuedCertificatesTable tbody td,
+html.a11y-high-contrast #worksTable tbody td {
+  border-color: #000000 !important;
+  color: #000000 !important;
 }
 
 html.a11y-high-contrast .works-datatable .dt-search input,

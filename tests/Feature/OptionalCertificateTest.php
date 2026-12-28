@@ -192,12 +192,18 @@ class OptionalCertificateTest extends TestCase
         $this->assertSame(Certificate::TYPE_GUEST, $monitorCertificate->tipo);
         $this->assertSame('Monitor', $monitorCertificate->recipient_role);
 
+        $this->assertFalse((bool) $guestCertificate->emitido_manualmente);
+        $this->assertFalse((bool) $monitorCertificate->emitido_manualmente);
+
         $this->actingAs($coordinator)
             ->get(route('events.certificates.issued', $event))
             ->assertOk()
             ->assertSee('Lia Palestrante')
             ->assertSee('Caio Monitor')
-            ->assertSee('Sem conta');
+            ->assertSee('Sem conta')
+            ->assertSee('Emissão')
+            ->assertSee('Lote')
+            ->assertDontSee('Manual');
 
         $this->get(route('certificates.verify', ['codigo' => $guestCertificate->codigo_validacao]))
             ->assertOk()

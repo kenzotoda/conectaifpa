@@ -223,6 +223,72 @@ class ManualCertificateTest extends TestCase
         $this->assertSame(0, Certificate::query()->count());
     }
 
+    public function test_backfill_marks_legacy_manual_certificates_that_batch_could_not_issue(): void
+    {
+        [$event, $coordinator] = $this->readyEvent(['finalized_at' => null]);
+        $outsider = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Clara Manual',
+        ]);
+        $enrolled = User::factory()->create([
+            'role' => User::ROLE_PARTICIPANT,
+            'name' => 'Diego Lote',
+        ]);
+        $event->users()->attach($enrolled->id);
+        EventPresence::query()->create([
+            'event_id' => $event->id,
+            'user_id' => $enrolled->id,
+            'presente' => true,
+            'presente_presencial' => true,
+            'data_marcacao' => now(),
+        ]);
+
+        $legacyManual = Certificate::query()->create([
+            'user_id' => $outsider->id,
+            'tipo' => Certificate::TYPE_PARTICIPATION,
+            'event_id' => $event->id,
+            'arquivo_pdf' => 'certificates/legacy-manual.pdf',
+            'codigo_validacao' => 'LEGACYMANUAL01',
+            'data_emissao' => now()->subDay(),
+            'emitido_manualmente' => false,
+        ]);
+        $legacyCoordinator = Certificate::query()->create([
+            'user_id' => $coordinator->id,
+            'tipo' => Certificate::TYPE_PARTICIPATION,
+            'event_id' => $event->id,
+            'arquivo_pdf' => 'certificates/legacy-coord.pdf',
+            'codigo_validacao' => 'LEGACYCOORD001',
+            'data_emissao' => now()->subDay(),
+            'emitido_manualmente' => false,
+        ]);
+
+        $event->forceFill(['finalized_at' => now()])->save();
+
+        $legacyBatch = Certificate::query()->create([
+            'user_id' => $enrolled->id,
+            'tipo' => Certificate::TYPE_PARTICIPATION,
+            'event_id' => $event->id,
+            'arquivo_pdf' => 'certificates/legacy-batch.pdf',
+            'codigo_validacao' => 'LEGACYBATCH001',
+            'data_emissao' => now(),
+            'emitido_manualmente' => false,
+        ]);
+
+        app(\App\Services\CertificateManualBackfill::class)->run();
+
+        $this->assertTrue($legacyManual->fresh()->emitido_manualmente);
+        $this->assertTrue($legacyCoordinator->fresh()->emitido_manualmente);
+        $this->assertFalse($legacyBatch->fresh()->emitido_manualmente);
+
+        $this->actingAs($coordinator)
+            ->get(route('events.certificates.issued', $event))
+            ->assertOk()
+            ->assertSee('Clara Manual')
+            ->assertSee('Diego Lote')
+            ->assertSee('Manual')
+            ->assertSee('Lote');
+    }
+
     public function test_local_flow_unlock_allows_manual_certificates_before_finalization(): void
     {
         Notification::fake();

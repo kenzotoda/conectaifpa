@@ -27,6 +27,13 @@ class SecurityHeaders
             'Permissions-Policy',
             'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
         );
+        $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
+
+        // O navegador ignora HSTS em HTTP. Em HTTPS, inclusive atrás de proxy, o cabeçalho vale.
+        $response->headers->set(
+            'Strict-Transport-Security',
+            'max-age=31536000; includeSubDomains'
+        );
 
         // Report-Only: o navegador registra violações e não bloqueia recursos.
         // Não altera layout, scripts, VLibras, fontes, Quill nem o mapa.

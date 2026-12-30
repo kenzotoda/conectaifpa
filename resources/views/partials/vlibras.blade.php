@@ -1,7 +1,7 @@
 {{--
     VLibras Widget (governo federal): tradução automática para Libras.
     Documentação: https://vlibras.gov.br/doc/widget/
-    Requisitos típicos: HTTPS em produção, rede permitindo vlibras.gov.br.
+    O script entra depois do carregamento da página, para não atrasar a primeira pintura.
     Se o script não carregar (rede, bloqueio), o site continua funcionando.
 --}}
 <div vw class="enabled">
@@ -10,13 +10,33 @@
         <div class="vw-plugin-top-wrapper"></div>
     </div>
 </div>
-<script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
 <script>
     (function () {
-        try {
-            if (window.VLibras && typeof window.VLibras.Widget === 'function') {
-                new window.VLibras.Widget('https://vlibras.gov.br/app');
+        function startVLibras() {
+            try {
+                if (window.VLibras && typeof window.VLibras.Widget === 'function') {
+                    new window.VLibras.Widget('https://vlibras.gov.br/app');
+                }
+            } catch (e) { /* widget opcional */ }
+        }
+
+        function loadVLibras() {
+            if (window.VLibras) {
+                startVLibras();
+                return;
             }
-        } catch (e) { /* widget opcional */ }
+
+            var script = document.createElement('script');
+            script.src = 'https://vlibras.gov.br/app/vlibras-plugin.js';
+            script.async = true;
+            script.onload = startVLibras;
+            document.body.appendChild(script);
+        }
+
+        if (document.readyState === 'complete') {
+            loadVLibras();
+        } else {
+            window.addEventListener('load', loadVLibras);
+        }
     })();
 </script>

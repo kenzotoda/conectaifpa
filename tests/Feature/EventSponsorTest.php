@@ -98,11 +98,11 @@ class EventSponsorTest extends TestCase
 
         $this->actingAs($other)
             ->get('/events/'.$event->id.'/patrocinadores')
-            ->assertRedirect('/dashboard');
+            ->assertForbidden();
 
         $this->actingAs($other)
             ->post('/events/'.$event->id.'/patrocinadores', ['name' => 'Intruso'])
-            ->assertRedirect('/dashboard');
+            ->assertForbidden();
 
         $this->actingAs($participant)
             ->get('/events/'.$event->id.'/patrocinadores')

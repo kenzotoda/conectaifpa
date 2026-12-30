@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>@yield('title')</title>
+        @include('partials.meta-description')
 
         <!-- Google Fonts -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -83,8 +84,7 @@
             <p>Kenzo e Marcelo &copy; 2025</p>
         </footer>
         <!-- ionicons -->
-        <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
-        <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
+        @include('partials.ionicons')
         @include('partials.vlibras')
     </body>
 </html>

@@ -5,6 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title>teste</title>
+        @include('partials.meta-description')
 
          <!-- Google Fonts   -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -236,8 +237,7 @@
     </div>
 </footer>
 
-    <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
-    <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
+    @include('partials.ionicons')
     
      <!-- Add custom CSS for hiding scrollbar on mobile navigation  -->
     <style>

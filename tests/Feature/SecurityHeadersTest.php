@@ -15,6 +15,8 @@ class SecurityHeadersTest extends TestCase
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $this->assertCount(1, $response->headers->all('X-Frame-Options'));
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->assertHeader('Cross-Origin-Opener-Policy', 'same-origin');
+        $response->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         $response->assertHeaderMissing('X-Powered-By');
 
         $permissions = $response->headers->get('Permissions-Policy');

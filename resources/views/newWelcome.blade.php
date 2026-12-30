@@ -46,6 +46,7 @@
 @endpush
 
 @section('title', 'ConectaIFPA - Eventos do IFPA')
+@section('meta_description', 'Plataforma de eventos acadêmicos do IFPA Campus Belém. Divulgação, inscrição, trabalhos, presença e certificados.')
 
 @section('content')
 
